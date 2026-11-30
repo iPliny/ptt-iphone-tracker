@@ -186,6 +186,14 @@ def price_commentary_card(commentary, model):
     )
 
 
+MODEL_INDEX_MIN_LISTED = 10  # 全容量刊登數達此值的機型頁才開放索引、列入 sitemap
+
+
+def model_indexable(stats):
+    """建置時依資料判斷：樣本變多會自動回到索引與 sitemap。"""
+    return (stats or {}).get("listed", 0) >= MODEL_INDEX_MIN_LISTED
+
+
 def render_model_html(template, data, model, canonical_url, asset_prefix=""):
     """保留互動元件 ID 與腳本，預先填入可直接閱讀的機型內容。"""
     from seo import metadata, strip_social_meta
@@ -206,6 +214,8 @@ def render_model_html(template, data, model, canonical_url, asset_prefix=""):
     root_url = canonical_url.split("/models/")[0] + "/" if "/models/" in canonical_url else canonical_url.split("model.html")[0]
     html = html.replace("</head>", metadata(title, description, canonical_url,
                         [("PTT MacShop交易觀測", root_url), (model, canonical_url)], site_url=root_url) + "</head>", 1)
+    if not model_indexable(stats):
+        html = html.replace("</head>", '<meta name="robots" content="noindex,follow">\n</head>', 1)
     html = html.replace("<body>", f'<body data-model="{escape(model, quote=True)}">', 1)
     html = html.replace('<h1 id="model-name">載入中…</h1>', f'<h1 id="model-name">{escape(model)}</h1>')
     if model == "iPhone Duo":
