@@ -44,6 +44,11 @@ class OpenAiBatchTest(unittest.TestCase):
         self.assertTrue(M.too_short_or_long("big", text, facts))
         self.assertTrue(M.too_short_or_long("thin", text + "多機合刊", facts))
 
+    def test_normalize_adds_spaces_between_cjk_and_latin(self):
+        self.assertEqual(M.normalize("iPhone 16 Pro共刊登245筆，中位數21,000元，近30天跌2.3%，其中11月賣15支。"),
+                         "iPhone 16 Pro 共刊登 245 筆，中位數 21,000 元，近 30 天跌 2.3%，其中 11 月賣 15 支。")
+        self.assertEqual(M.normalize("已有空白 11 月"), "已有空白 11 月")
+
     def test_disclaimer_pattern(self):
         self.assertTrue(M.DISCLAIMER.search("這個數字僅供參考"))
         self.assertFalse(M.DISCLAIMER.search("售出標價中位數 20,000 元"))
