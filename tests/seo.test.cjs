@@ -16,7 +16,7 @@ test('機型本體 canonical 與 sitemap 編碼一致，排除追蹤參數與重
   fs.mkdirSync(data);
   const models = ['iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone SE (第 3 代)'];
   fs.writeFileSync(path.join(data, 'listings.csv'), 'model,status,price\n' +
-    models.map(m => `${m},在售,10000`).join('\n'));
+    models.flatMap(m => Array.from({ length: 10 }, () => `${m},在售,10000`)).join('\n'));
   execFileSync(process.env.PYTHON || 'python3',
     [path.join(__dirname, '../site/build_site.py'), '--data', data, '--out', out]);
   const html = fs.readFileSync(path.join(out, 'model.html'), 'utf8');
