@@ -3,7 +3,7 @@
 # 排程用專用的程式 clone（RUNNER），不受平常開發分支切換影響；每次執行前會 git pull --ff-only。
 set -euo pipefail
 LABEL=com.crawlsnek.ptt-price-commentary
-RUNNER="${PTT_COMMENTARY_RUNNER:-$HOME/Documents/Codex/dispatch/ptt-iphone-tracker-runner}"
+RUNNER="${PTT_COMMENTARY_RUNNER:-$HOME/Projects/Codex/dispatch/ptt-iphone-tracker-runner}"
 PY="${PTT_PYTHON:-/opt/homebrew/bin/python3}"
 TARGET="$HOME/Library/LaunchAgents/$LABEL.plist"
 if [ ! -d "$RUNNER/.git" ]; then
