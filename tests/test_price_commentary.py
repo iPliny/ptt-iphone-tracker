@@ -81,6 +81,12 @@ class PriceCommentaryTest(unittest.TestCase):
                 errors = C.validate(commentary({MODEL: body}), [MODEL])
                 self.assertEqual(bool(errors), length in (249, 301))
 
+    def test_validate_thin_models_allow_shorter_text(self):
+        body = "價" * 130
+        self.assertTrue(C.validate(commentary({MODEL: body}), [MODEL]))
+        self.assertEqual(C.validate(commentary({MODEL: body}), [MODEL], thin={MODEL}), [])
+        self.assertTrue(C.validate(commentary({MODEL: "價" * 110}), [MODEL], thin={MODEL}))
+
     def test_validate_rejects_disclaimer_wording(self):
         body = "價" * 260 + "這個數字僅供參考"
         errors = C.validate(commentary({MODEL: body}), [MODEL])
