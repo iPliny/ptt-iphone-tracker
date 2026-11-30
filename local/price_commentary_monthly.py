@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""每月底在家用 Mac 更新機型頁「價格短評」：Codex 寫好的 facts → agy（Gemini）寫稿 → 驗稿 →
+"""每月底更新機型頁「價格短評」：facts → 寫稿（OpenAI API 或本機 agy/Gemini）→ 驗稿 →
 寫入私人資料庫 commentary/price.json → 推送並觸發網站部署。
 
-launchd 每天跑一次；不是月底（也沒有漏掉的上個月）就直接結束。--force 可指定月份手動重跑。
+寫稿後端由環境變數 PTT_COMMENTARY_BACKEND 決定：openai（GitHub Actions 用，需 OPENAI_API_KEY）或 agy（預設，家用 Mac）。
+每天跑一次；不是月底（也沒有漏掉的上個月）就直接結束。--force 可指定月份手動重跑。
 """
 import argparse
 import calendar
@@ -19,9 +20,12 @@ from pathlib import Path
 CODE_DIR = Path(__file__).resolve().parent.parent
 # 專用 clone，不與本機爬蟲（local/run.sh）共用工作目錄，避免兩邊的 Git 操作互相干擾。
 DATA_DIR = Path(os.environ.get("PTT_COMMENTARY_DATA_DIR",
-                               Path.home() / "Documents/Codex/dispatch/ptt-iphone-data-commentary"))
+                               Path.home() / "Projects/Codex/dispatch/ptt-iphone-data-commentary"))
 DATA_REMOTE = "https://github.com/iPliny/ptt-iphone-data.git"
 MODEL = os.environ.get("PTT_AGY_MODEL", "gemini-4-neon-medium")
+BACKEND = os.environ.get("PTT_COMMENTARY_BACKEND", "agy")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL") or "gpt-6.2-sol"
+BATCH = 9  # OpenAI 一次寫幾個機型，避免輸出被截斷、字數失控
 AGY = os.environ.get("PTT_AGY") or str(Path.home() / ".local/bin/agy")
 LOG = Path.home() / "Library/Logs/ptt-price-commentary.log"
 LOCK = Path.home() / "Library/Application Support/crawlsnek/ptt-price-commentary.lock"
@@ -83,6 +87,34 @@ def agy_json(prompt, scratch):
     return json.loads(text)
 
 
+def openai_json(prompt, payload):
+    """呼叫 OpenAI Responses API，回傳 JSON 物件；payload 是要處理的 JSON 資料，直接放進輸入。"""
+    import requests
+    key = os.environ.get("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("沒有 OPENAI_API_KEY")
+    text = f"{prompt}\n\n資料（JSON）：\n{json.dumps(payload, ensure_ascii=False)}"
+    last = None
+    for attempt in range(3):
+        resp = requests.post("https://api.openai.com/v1/responses", timeout=600, allow_redirects=False,
+                             headers={"Authorization": f"Bearer {key}"},
+                             json={"model": OPENAI_MODEL, "input": text, "max_output_tokens": 30000,
+                                   "text": {"format": {"type": "json_object"}}})
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("status", "completed") != "completed":
+                last = f"status={data.get('status')}"
+                continue
+            out = data.get("output_text") or "".join(
+                part.get("text", "") for message in data.get("output", []) if message.get("type") == "message"
+                for part in message.get("content", []))
+            return json.loads(out)
+        last = f"HTTP {resp.status_code}"  # 不印回應內文：Actions 日誌是公開的
+        if resp.status_code in (400, 401, 403, 404):
+            break
+    raise RuntimeError(f"OpenAI 呼叫失敗：{last}")
+
+
 def length(text):
     return len("".join(text.split()))
 
@@ -100,27 +132,57 @@ def check(data_dir):
     return p.returncode == 0, p.stderr.strip()
 
 
+FIX_TEXT = ("每個機型的短評字數不在 250–300 字（不含空白），或含免責／防禦性字句。"
+            "請改寫成約 275 字（目標 265–290，寧可落在中間）：不足的用 facts 內的事實補充（不可編造），"
+            "過長的刪次要句子；保留平靜、有把握的語氣與已有事實；完全不寫免責或防禦性的話（僅供參考、非實際成交價、樣本太少等一句都不要）；"
+            "樣本少的機型直接平實寫目前有幾筆與價位。單一段落純文字、只用 facts 的數字、不給買賣建議、不出現人名帳號。"
+            "只輸出一個 JSON 物件，鍵為機型名稱，值為改寫後文字，不要程式碼區塊。")
+
+
+def write_batches(facts_all, prompt):
+    """OpenAI 後端：每 BATCH 個機型一次，facts 直接放進輸入。"""
+    names = list(facts_all["models"])
+    out = {}
+    for i in range(0, len(names), BATCH):
+        part = names[i:i + BATCH]
+        payload = {"month": facts_all["month"], "as_of": facts_all["as_of"],
+                   "models": {n: facts_all["models"][n] for n in part}}
+        out.update(openai_json(prompt, payload))
+    return out
+
+
 def generate(month, as_of, scratch):
     facts = scratch / "facts.json"
     run([python(), str(CODE_DIR / "site/price_commentary.py"), "facts", "--data", str(DATA_DIR),
          "--month", month, "--as-of", as_of, "--out", str(facts)])
     label = f"{int(month[5:])} 月"
-    prompt = (CODE_DIR / "local/price_commentary_prompt.txt").read_text(encoding="utf-8") \
-        .replace("{FACTS}", str(facts)).replace("{AS_OF}", as_of).replace("{MONTH_LABEL}", label)
-    models = agy_json(prompt, scratch)
+    template = (CODE_DIR / "local/price_commentary_prompt.txt").read_text(encoding="utf-8")
+    base = template.replace("{AS_OF}", as_of).replace("{MONTH_LABEL}", label)
+    use_openai = BACKEND == "openai"
+    facts_all = json.loads(facts.read_text(encoding="utf-8"))
+    if use_openai:
+        prompt = base.replace("讀取檔案 {FACTS}（絕對路徑）", "讀取下方「資料（JSON）」").replace("{FACTS}", "下方資料")
+        models = write_batches(facts_all, prompt)
+    else:
+        models = agy_json(base.replace("{FACTS}", str(facts)), scratch)
     for round_no in range(FIX_ROUNDS):
-        bad = {k: {"目前字數": length(v), "原文": v} for k, v in models.items()
+        bad = {k: {"目前字數": length(v) if isinstance(v, str) else 0, "原文": v} for k, v in models.items()
                if not isinstance(v, str) or not 250 <= length(v) <= 300 or DISCLAIMER.search(v)}
+        for name in facts_all["models"]:
+            if name not in models:
+                bad[name] = {"目前字數": 0, "原文": ""}
         if not bad:
             break
-        log(f"第 {round_no + 1} 輪修字數：{len(bad)} 則")
-        (scratch / "fix.json").write_text(json.dumps(bad, ensure_ascii=False, indent=1), encoding="utf-8")
-        fix_prompt = (f"讀取 {scratch}/fix.json 與 {facts}（絕對路徑）。每個機型的短評字數不在 250–300 字（不含空白），或含免責／防禦性字句。"
-                      "請改寫成約 275 字（目標 265–290，寧可落在中間）：不足的用 facts 內的事實補充（不可編造），"
-                      "過長的刪次要句子；保留平靜、有把握的語氣與已有事實；完全不寫免責或防禦性的話（僅供參考、非實際成交價、樣本太少等一句都不要）；樣本少的機型直接平實寫目前有幾筆與價位。"
-                      "單一段落純文字、只用 facts 的數字、不給買賣建議、不出現人名帳號。不要執行任何指令。"
-                      "只輸出一個 JSON 物件，鍵為機型名稱，值為改寫後文字，不要程式碼區塊。")
-        models.update(agy_json(fix_prompt, scratch))
+        log(f"第 {round_no + 1} 輪修稿：{len(bad)} 則")
+        if use_openai:
+            names = list(bad)
+            for i in range(0, len(names), BATCH):
+                part = names[i:i + BATCH]
+                payload = {"facts": {n: facts_all["models"][n] for n in part}, "fix": {n: bad[n] for n in part}}
+                models.update(openai_json("請依「資料（JSON）」處理。" + FIX_TEXT, payload))
+        else:
+            (scratch / "fix.json").write_text(json.dumps(bad, ensure_ascii=False, indent=1), encoding="utf-8")
+            models.update(agy_json(f"讀取 {scratch}/fix.json 與 {facts}（絕對路徑）。{FIX_TEXT}不要執行任何指令。", scratch))
     return models
 
 
@@ -134,7 +196,7 @@ def push_with_retry():
             git("push", "origin", "main")
             return
         except subprocess.CalledProcessError as error:
-            log(f"push 失敗（第 {attempt + 1} 次）：{error.stderr.strip()[:200]}")
+            log(f"push 失敗（第 {attempt + 1} 次，exit {error.returncode}）")
             git("pull", "--rebase", "origin", "main")
     raise RuntimeError("push 重試 4 次仍失敗")
 
@@ -199,5 +261,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception as error:  # 通知後讓 launchd 記為失敗
         log(f"失敗：{error}")
-        subprocess.run(["osascript", "-e", 'display notification "價格短評月更失敗，請看 ~/Library/Logs/ptt-price-commentary.log" with title "PTT 追蹤器"'])
+        if sys.platform == "darwin":
+            subprocess.run(["osascript", "-e", 'display notification "價格短評月更失敗，請看 ~/Library/Logs/ptt-price-commentary.log" with title "PTT 追蹤器"'])
         sys.exit(1)
