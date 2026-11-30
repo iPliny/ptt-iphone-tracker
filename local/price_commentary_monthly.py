@@ -109,7 +109,7 @@ def openai_json(prompt, payload):
                 part.get("text", "") for message in data.get("output", []) if message.get("type") == "message"
                 for part in message.get("content", []))
             return json.loads(out)
-        last = f"HTTP {resp.status_code}: {resp.text[:200]}"
+        last = f"HTTP {resp.status_code}"  # 不印回應內文：Actions 日誌是公開的
         if resp.status_code in (400, 401, 403, 404):
             break
     raise RuntimeError(f"OpenAI 呼叫失敗：{last}")
@@ -196,7 +196,7 @@ def push_with_retry():
             git("push", "origin", "main")
             return
         except subprocess.CalledProcessError as error:
-            log(f"push 失敗（第 {attempt + 1} 次）：{error.stderr.strip()[:200]}")
+            log(f"push 失敗（第 {attempt + 1} 次，exit {error.returncode}）")
             git("pull", "--rebase", "origin", "main")
     raise RuntimeError("push 重試 4 次仍失敗")
 
