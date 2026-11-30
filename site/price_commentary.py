@@ -22,6 +22,7 @@ URL = re.compile(
 )
 
 
+THIN_MIN = 120  # 刊登不到 10 筆的機型沒有足夠材料，不硬湊到 250 字
 DISCLAIMER = re.compile(r"僅供參考|非實際成交價|不是成交價|並非成交價|樣本太少|樣本不足|無法代表|請以官網為準|不構成|免責")
 
 
@@ -119,7 +120,7 @@ def iso_date(value):
         return False
 
 
-def validate(commentary, model_names):
+def validate(commentary, model_names, thin=()):
     """回傳稿件格式、機型覆蓋率與文字規格的錯誤。"""
     if not isinstance(commentary, dict):
         return ["缺少短評稿或根節點不是 JSON 物件"]
@@ -139,8 +140,9 @@ def validate(commentary, model_names):
             errors.append(f"{model} 的短評必須是文字")
             continue
         length = len("".join(body.split()))
-        if not 250 <= length <= 300:
-            errors.append(f"{model} 的短評有 {length} 字，須為 250–300 字")
+        low = THIN_MIN if model in thin else 250
+        if not low <= length <= 300:
+            errors.append(f"{model} 的短評有 {length} 字，須為 {low}–300 字")
         if DISCLAIMER.search(body):
             errors.append(f"{model} 的短評含免責或防禦性字句")
         if URL.search(body):
@@ -170,7 +172,9 @@ def main():
     except (json.JSONDecodeError, UnicodeDecodeError):
         parser.error("短評稿必須是有效的 UTF-8 JSON")
     if args.command == "check":
-        errors = validate(data["commentary"], (row["model"] for row in data["model_totals"]))
+        names = [row["model"] for row in data["model_totals"]]
+        thin = {row["model"] for row in data["model_totals"] if row["listed"] < 10}
+        errors = validate(data["commentary"], names, thin)
         if errors:
             print("\n".join(errors), file=sys.stderr)
         return int(bool(errors))

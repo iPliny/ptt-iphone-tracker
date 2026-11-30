@@ -37,6 +37,13 @@ class OpenAiBatchTest(unittest.TestCase):
         self.assertEqual(len(out), 20)
         self.assertEqual([len(b) for b in seen], [9, 9, 2])
 
+    def test_length_rules_follow_sample_size(self):
+        facts = {"models": {"thin": {"listed": 1}, "big": {"listed": 80}}}
+        text = "價" * 150
+        self.assertFalse(M.too_short_or_long("thin", text, facts))
+        self.assertTrue(M.too_short_or_long("big", text, facts))
+        self.assertTrue(M.too_short_or_long("thin", text + "多機合刊", facts))
+
     def test_disclaimer_pattern(self):
         self.assertTrue(M.DISCLAIMER.search("這個數字僅供參考"))
         self.assertFalse(M.DISCLAIMER.search("售出標價中位數 20,000 元"))
