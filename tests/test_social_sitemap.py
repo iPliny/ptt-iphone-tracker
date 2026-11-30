@@ -4,6 +4,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -79,7 +80,7 @@ class SocialSitemapTest(unittest.TestCase):
 
     def test_sitemap_uses_content_dates_and_omits_unknown_dates(self):
         data = {'last_checked': '2026-10-08 12:00:00', 'days': [{'date': '2026-10-07'}],
-                'model_totals': [{'model': 'iPhone 15'}, {'model': 'iPhone 7'}],
+                'model_totals': [{'model': 'iPhone 15', 'listed': 10}, {'model': 'iPhone 7', 'listed': 10}],
                 'listings': [{'url': 'u', 'model': 'iPhone 15', 'post_time': '2026-10-01',
                               'last_checked': '2026-10-04'}],
                 'events': [{'url': 'u', 'time': '2026-10-05T20:00:00Z'}]}
@@ -157,8 +158,10 @@ class SocialSitemapTest(unittest.TestCase):
             self.assertIn(S.SITE_URL + f'weekly/{name}/', urls)
 
     def test_column_blog_jp_and_models_use_their_source_dates(self):
+        import model_pages
         self.all_sections()
-        S.build(str(self.out), str(self.data))
+        with unittest.mock.patch.object(model_pages, 'MODEL_INDEX_MIN_LISTED', 1):
+            S.build(str(self.out), str(self.data))
         urls = entries((self.out / 'sitemap.xml').read_text())
         self.assertEqual(urls[S.SITE_URL + 'column/2026-09-27/'], '2026-10-04')
         self.assertEqual(urls[S.SITE_URL + 'weekly/2026-10-18/'], '2026-10-19')

@@ -615,9 +615,9 @@ def sitemap_lastmods(data, data_dir=None, jp_latest=()):
 
 def sitemap_xml(data, today=None, column_urls=(), extra_urls=(), lastmods=None):
     """只列標準網址；today 留作舊呼叫端相容參數，不作為 lastmod。"""
-    from model_pages import model_url_path
+    from model_pages import model_url_path, model_indexable
     lastmods = sitemap_lastmods(data) if lastmods is None else lastmods
-    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "prices", SITE_URL + "jp/", SITE_URL + "jp/ja/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"]]
+    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "prices", SITE_URL + "jp/", SITE_URL + "jp/ja/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
     urls += list(column_urls)
     urls += list(extra_urls)
     items = ""

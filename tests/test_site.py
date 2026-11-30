@@ -253,7 +253,7 @@ class BuildSiteTest(unittest.TestCase):
     def test_sitemap_lists_home_and_model_pages(self):
         from datetime import date
         from xml.etree import ElementTree
-        data = {"model_totals": [{"model": "iPhone 15 Pro"}, {"model": "iPhone 16e"}]}
+        data = {"model_totals": [{"model": "iPhone 15 Pro", "listed": 10}, {"model": "iPhone 16e", "listed": 10}, {"model": "iPhone 5", "listed": 9}]}
         root = ElementTree.fromstring(S.sitemap_xml(data, today=date(2026, 10, 4)))
         ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         locs = [e.text for e in root.findall("s:url/s:loc", ns)]

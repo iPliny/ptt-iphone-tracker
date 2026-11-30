@@ -41,6 +41,13 @@ class ModelHtmlTest(unittest.TestCase):
     def render(self, **kwargs):
         return M.render_model_html(self.template, self.data, self.model, self.canonical, **kwargs)
 
+    def test_low_sample_model_noindex_and_threshold_is_data_driven(self):
+        self.assertNotIn("noindex", self.render())
+        self.data["model_totals"][0]["listed"] = M.MODEL_INDEX_MIN_LISTED - 1
+        self.assertIn('<meta name="robots" content="noindex,follow">', self.render())
+        self.data["model_totals"][0]["listed"] = M.MODEL_INDEX_MIN_LISTED
+        self.assertNotIn("noindex", self.render())
+
     def test_duo_only_builds_with_public_data(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
