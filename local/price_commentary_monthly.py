@@ -118,6 +118,14 @@ def openai_json(prompt, payload):
 TERMS = re.compile(r"多機合刊|多品項|在刊|整段|首筆與末筆|樣本|去化|按容量來看")
 
 
+CJK_LATIN = re.compile(r"(?<=[\u4e00-\u9fff])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9%])(?=[\u4e00-\u9fff])")
+
+
+def normalize(text):
+    """中文與英數之間補半形空白（11 月、21,000 元、iPhone 16 Pro 的），模型常漏。"""
+    return CJK_LATIN.sub(" ", text) if isinstance(text, str) else text
+
+
 def too_short_or_long(name, text, facts_all):
     low = 120 if facts_all["models"].get(name, {}).get("listed", 99) < 10 else 250
     return not isinstance(text, str) or not low <= length(text) <= 300 or bool(DISCLAIMER.search(text)) or bool(TERMS.search(text))
@@ -191,7 +199,7 @@ def generate(month, as_of, scratch):
         else:
             (scratch / "fix.json").write_text(json.dumps(bad, ensure_ascii=False, indent=1), encoding="utf-8")
             models.update(agy_json(f"讀取 {scratch}/fix.json 與 {facts}（絕對路徑）。{FIX_TEXT}不要執行任何指令。", scratch))
-    return models
+    return {name: normalize(text) for name, text in models.items()}
 
 
 def git(*args):
