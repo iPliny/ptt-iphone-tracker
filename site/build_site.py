@@ -617,7 +617,7 @@ def sitemap_xml(data, today=None, column_urls=(), extra_urls=(), lastmods=None):
     """只列標準網址；today 留作舊呼叫端相容參數，不作為 lastmod。"""
     from model_pages import model_url_path, model_indexable
     lastmods = sitemap_lastmods(data) if lastmods is None else lastmods
-    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "prices", SITE_URL + "jp/", SITE_URL + "jp/ja/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
+    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "about/", SITE_URL + "prices", SITE_URL + "jp/", SITE_URL + "jp/ja/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
     urls += list(column_urls)
     urls += list(extra_urls)
     items = ""
@@ -660,6 +660,8 @@ def build(out_dir, data_dir=DATA_DIR):
     blog_urls = render_blog(out_dir, data_dir)
     from market import render_market
     render_market(out_dir, data)
+    from about import render_about
+    render_about(out_dir)
     from jp_build import build_jp
     from jp_pages import render_jp_pages
     jp_payload = build_jp(out_dir, data_dir)

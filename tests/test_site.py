@@ -257,7 +257,7 @@ class BuildSiteTest(unittest.TestCase):
         root = ElementTree.fromstring(S.sitemap_xml(data, today=date(2026, 10, 4)))
         ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         locs = [e.text for e in root.findall("s:url/s:loc", ns)]
-        self.assertEqual(locs, [S.SITE_URL, S.SITE_URL + "market/", S.SITE_URL + "prices", S.SITE_URL + "jp/", S.SITE_URL + "jp/ja/", S.SITE_URL + "models/iphone-15-pro",
+        self.assertEqual(locs, [S.SITE_URL, S.SITE_URL + "market/", S.SITE_URL + "about/", S.SITE_URL + "prices", S.SITE_URL + "jp/", S.SITE_URL + "jp/ja/", S.SITE_URL + "models/iphone-15-pro",
                                 S.SITE_URL + "models/iphone-16e"])
         self.assertFalse(any("?" in url for url in locs if url.startswith(S.SITE_URL + "models/")))
         self.assertEqual(root.findall("s:url/s:lastmod", ns), [])  # 沒有內容日期，不回填建置日。
