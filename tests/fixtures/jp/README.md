@@ -53,3 +53,7 @@ POYU 於 **2026-10-30 家用 IP** 實抓並提供原始 HTML；本次只讀取 p
 ### 2026-11-07 停更告警
 
 `local-runs-watch.csv` 為合成資料，沿用實際 `jp/local/runs.csv` 的 `run_at,shop,status,rows,error` 欄位與已確認店名「モバステ」「イオシス」；時間、筆數、失敗內容供離線測試使用，沒有複製私人紀錄。
+
+### 2026-12-13 モバステ機型卡改版
+
+`local-pastec-iphone18pro256gb-20261213.html`：以既有 `jp.local.fetch` 擷取 https://pastec.net/iphone/iphone18pro256gb?purchase_type=net ，原始 HTML SHA-256 `f7599ba5c2e7590de0fdd0481881995bcb0e5ef71c6ee7dbd039e851bfc33b82`。機型卡外層由 `.assess__model-card-content` 改為 `.assess__model-card`。只保留機型、SIMフリー 標記與價格表，移除圖片與色別減價備註；機型、等級與價格維持原值。

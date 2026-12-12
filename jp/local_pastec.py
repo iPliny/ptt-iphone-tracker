@@ -51,7 +51,9 @@ def discover_pastec_pages(html):
 def parse_pastec(html, url):
     soup = BeautifulSoup(html, "html.parser")
     new_card = soup.select_one(".assess__iphone-model-card")
-    old_card = soup.select_one(".assess__model-card-content")
+    # 2026-12 起舊版型的內層容器改為左右兩欄，只剩外層 .assess__model-card。
+    old_card = (soup.select_one(".assess__model-card-content")
+                or soup.select_one(".assess__model-card"))
     if new_card and old_card:
         raise jp.ParseError("モバステ新舊機型欄位並存")
     card = new_card or old_card
