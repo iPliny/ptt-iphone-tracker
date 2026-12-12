@@ -127,8 +127,8 @@ def normalize(text):
 
 
 def too_short_or_long(name, text, facts_all):
-    low = 120 if facts_all["models"].get(name, {}).get("listed", 99) < 10 else 250
-    return not isinstance(text, str) or not low <= length(text) <= 300 or bool(DISCLAIMER.search(text)) or bool(TERMS.search(text))
+    low = 60 if facts_all["models"].get(name, {}).get("listed", 99) < 10 else 250
+    return not isinstance(text, str) or not low <= length(text) <= (150 if low == 60 else 300) or bool(DISCLAIMER.search(text)) or bool(TERMS.search(text))
 
 
 def length(text):
@@ -149,9 +149,9 @@ def check(data_dir):
 
 
 FIX_TEXT = ("每個機型的短評字數不在它的「字數範圍」（不含空白），或含免責／防禦性字句，或用了資料術語。"
-            "請改寫成範圍中間的字數（一般機型約 275 字，目標 265–290；範圍 120–200 的機型約 160 字）：不足的用 facts 內的事實補充（不可編造），"
+            "請改寫成範圍中間的字數（一般機型約 275 字，目標 265–290；範圍 60–150 的機型約 100 字）：不足的用 facts 內的事實補充（不可編造；少於 10 筆的機型不要補，寧可短），"
             "過長的刪次要句子；保留平靜、有把握的語氣與已有事實；完全不寫免責或防禦性的話（僅供參考、非實際成交價、樣本太少等一句都不要）；"
-            "樣本少的機型直接平實寫目前有幾筆與價位。單一段落純文字、只用 facts 的數字、不給買賣建議、不出現人名帳號。"
+            "樣本少的機型只用 2～4 句短句，直接寫目前有幾筆與價位，每個事實說一次。所有比較一律用百分比。單一段落純文字、只用 facts 的數字、不給買賣建議、不出現人名帳號。"
             "只輸出一個 JSON 物件，鍵為機型名稱，值為改寫後文字，不要程式碼區塊。")
 
 
@@ -182,7 +182,7 @@ def generate(month, as_of, scratch):
     else:
         models = agy_json(base.replace("{FACTS}", str(facts)), scratch)
     for round_no in range(FIX_ROUNDS):
-        bad = {k: {"目前字數": length(v) if isinstance(v, str) else 0, "原文": v, "字數範圍": "120–200" if facts_all["models"].get(k, {}).get("listed", 99) < 10 else "250–300"} for k, v in models.items()
+        bad = {k: {"目前字數": length(v) if isinstance(v, str) else 0, "原文": v, "字數範圍": "60–150" if facts_all["models"].get(k, {}).get("listed", 99) < 10 else "250–300"} for k, v in models.items()
                if too_short_or_long(k, v, facts_all)}
         for name in facts_all["models"]:
             if name not in models:

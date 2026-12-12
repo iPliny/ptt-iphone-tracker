@@ -22,7 +22,7 @@ URL = re.compile(
 )
 
 
-THIN_MIN = 120  # 刊登不到 10 筆的機型沒有足夠材料，不硬湊到 250 字
+THIN_MIN = 60  # 刊登不到 10 筆的機型沒有足夠材料，不硬湊到 250 字
 DISCLAIMER = re.compile(r"僅供參考|非實際成交價|不是成交價|並非成交價|樣本太少|樣本不足|無法代表|請以官網為準|不構成|免責")
 
 
@@ -141,8 +141,9 @@ def validate(commentary, model_names, thin=()):
             continue
         length = len("".join(body.split()))
         low = THIN_MIN if model in thin else 250
-        if not low <= length <= 300:
-            errors.append(f"{model} 的短評有 {length} 字，須為 {low}–300 字")
+        high = 150 if model in thin else 300
+        if not low <= length <= high:
+            errors.append(f"{model} 的短評有 {length} 字，須為 {low}–{high} 字")
         if DISCLAIMER.search(body):
             errors.append(f"{model} 的短評含免責或防禦性字句")
         if URL.search(body):
