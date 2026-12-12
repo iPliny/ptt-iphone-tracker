@@ -163,6 +163,19 @@ class PastecTests(unittest.TestCase):
                 result = local.collect(("pastec",), pages.__getitem__)[0]
                 self.assertEqual(result["status"], "parse_error")
 
+    def test_model_card_without_content_wrapper(self):
+        rows, _ = parse_pastec(fixture("local-pastec-iphone18pro256gb-20261213"), URL)
+        self.assertEqual([(r["model"], r["storage"], r["condition"], r["price_jpy"]) for r in rows],
+                         [("iPhone 18 Pro", "256GB", "未開封", 211000),
+                          ("iPhone 18 Pro", "256GB", "中古上限", 168000)])
+        self.assertEqual({r["carrier"] for r in rows}, {"SIMフリー"})
+
+    def test_model_card_without_content_wrapper_mixed_with_new_layout(self):
+        html = (fixture("local-pastec-iphone18pro256gb-20261213")
+                + '<div class="assess__iphone-model-card"></div>')
+        with self.assertRaises(jp.ParseError):
+            parse_pastec(html, URL)
+
 
 class LocalStorageTests(unittest.TestCase):
     def test_sell_is_separate_and_buyback_defaults_unchanged(self):
