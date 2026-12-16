@@ -172,6 +172,8 @@ class JpPagesTest(unittest.TestCase):
                 html = (out / index).read_text()
                 self.assertNotIn("<!--JP_MODEL_LINKS-->", html)
                 self.assertIn(f'<a href="{link}">', html)
+                self.assertNotIn("{{SITE_URL}}jp/", html)
+                self.assertNotIn('"jp/"', html)
                 self.assertIn("¥200,000", html)
                 self.assertIn('id="updated" data-snapshot="true"', html)
                 self.assertIn("2026-10-18 00:47（日本時間）", html)
