@@ -404,7 +404,7 @@ def is_iphone_sale_title(title):
 # 範本欄位：[型號] [規格] [保固] [盒裝配件] [售價] [交易方式/地點] [連絡方式] [商品照/補充說明]
 # ==========================================
 _FIELD_RE = re.compile(r"^\s*[\[【［]\s*([^\]】］\n]{1,12}?)\s*[\]】］]\s*[:：]?\s*(.*)$")
-_ACCESSORY_RE = re.compile(r"殼|保護貼|玻璃貼|鏡頭貼|充電器|充電線|傳輸線|豆腐頭|耳機|錶帶|卡夾|支架|包膜|攝影套裝|兔籠|濾鏡|穩定器")
+_ACCESSORY_RE = re.compile(r"殼|保護套|保護貼|玻璃貼|鏡頭貼|充電器|充電線|傳輸線|豆腐頭|耳機|錶帶|卡夾|支架|包膜|攝影套裝|兔籠|濾鏡|穩定器")
 _BRAND_NEW_RE = re.compile(r"全新未拆|未拆封|未開通|未啟用|全新未使用|膜未撕")
 # 「配件全新未使用」「傳輸線全新」這類描述的是配件，不是機身
 _ACCESSORY_NEW_RE = re.compile(r"(配件|傳輸線|充電線|線材|耳機|殼|保護貼|玻璃貼|保貼|卡針|豆腐頭)[^，,。\n]{0,15}?(全新|未使用|未拆)[^，,。\n]*")
@@ -681,6 +681,29 @@ def is_accessory_post(title, storage):
     return bool(_ACCESSORY_RE.search(bare)) and storage in ("", "未知", None)
 
 
+# 型號欄「送／附／含／加購…」之後寫的是附贈品，不是賣的東西
+_BUNDLED_RE = re.compile(r"(送|贈|附|含|加|搭|\+|＋).*")
+# 沒寫容量又低於這個價格的不是手機本體（配件、周邊）
+MIN_PRICE_NO_STORAGE = 3000
+
+
+def is_accessory_model(body, storage):
+    """型號欄第一行寫的是殼、保護貼等配件，又找不到容量 → 賣的是配件（標題不一定有「殼」字）。"""
+    if storage not in ("", "未知", None):
+        return False
+    for block in split_blocks(strip_signature(body)):
+        text = _field(block, "型號", "品名", "物品")
+        line = next((l for l in text.splitlines() if l.strip()), "")
+        if line:
+            return bool(_ACCESSORY_RE.search(_BUNDLED_RE.sub("", line)))
+    return False
+
+
+def is_cheap_unknown(storage, price):
+    price = to_int(price)
+    return storage in ("", "未知", None) and price is not None and price < MIN_PRICE_NO_STORAGE
+
+
 _TITLE_CAPACITY_RE = re.compile(r"(?<![\d.])(32|64|128|256|512|1|2)\s*(?:gb|tb|g|t)(?![a-z])", re.I)
 # 「17 Pro/17 Pro Max」「18 Pro/Pro Max」「16 Pro Max/15 Pro Max/15」：斜線兩邊都是型號
 _TITLE_MODEL_SLASH_RE = re.compile(
@@ -712,6 +735,8 @@ def misparsed_reason(row):
         return f"不存在的型號 {model}"
     if is_accessory_post(row.get("title"), row.get("storage")):
         return "配件"
+    if is_cheap_unknown(row.get("storage"), row.get("price")):
+        return "無容量低價"
     if model and multi_phone_title(row.get("title")):
         return "一篇多支"
     return None
@@ -720,7 +745,8 @@ def misparsed_reason(row):
 def not_single_iphone(art):
     """新規則明確判定不是單支 iPhone：配件文，或一篇賣多支。只是抓不到售價之類的不算。"""
     raw = rule_extract(art["title"], art["body"])
-    return (is_accessory_post(art["title"], raw["storage"]) or multi_phone_title(art["title"])
+    return (is_accessory_post(art["title"], raw["storage"]) or is_accessory_model(art["body"], raw["storage"])
+            or is_cheap_unknown(raw["storage"], raw["price"]) or multi_phone_title(art["title"])
             or sells_other_product(art["title"], art["body"]) or bool(extract_items(art["title"], art["body"])))
 
 
@@ -842,7 +868,7 @@ def rule_extract(title, body):
         if _CANONICAL_MODEL_RE.fullmatch(refined) and refined.startswith(model + " "):
             model = refined
     storage = parse_storage(spec, model_text, bare_title)
-    if multi or len(iphone_blocks) > 1 or is_accessory_post(title, storage) or (
+    if multi or len(iphone_blocks) > 1 or is_accessory_post(title, storage) or is_accessory_model(body, storage) or (
             not iphone_blocks and sells_other_product(title, body)):
         # 分段賣兩支以上 iPhone 或賣的是配件，同樣略過
         model = None
@@ -1295,6 +1321,9 @@ def build_fields(parsed):
     price = to_int(parsed.get("price"))
     if not price or price < 1000:  # 排除沒標價、或把「剩 5 個月保固」之類數字誤當價格
         return None
+    storage = normalize_storage(parsed.get("storage"))
+    if is_cheap_unknown(storage, price):
+        return None
     brand_new = parsed.get("is_brand_new") is True
     warranty = str(parsed.get("warranty") or "")
     notes = str(parsed.get("notes") or "")
@@ -1311,7 +1340,7 @@ def build_fields(parsed):
     return {
         "model_raw": str(model_raw),
         "model": normalize_model(model_raw),
-        "storage": normalize_storage(parsed.get("storage")),
+        "storage": storage,
         "color": parsed.get("color") or "",
         "全新未拆封機": "是" if brand_new else "否",
         "battery_health": battery if battery is not None else "",

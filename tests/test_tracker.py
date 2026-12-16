@@ -811,6 +811,31 @@ class AccessoryPostTest(unittest.TestCase):
         f = T.rule_extract("[販售]  雙北 iPhone 17Pro Max 原廠透明殼", body)
         self.assertEqual((f["model"], f["storage"], f["price"]), ("iPhone 17 Pro Max", "256GB", 34000))
 
+    def test_accessory_in_model_field(self):
+        # M.1796784436：標題沒有「殼」字，型號欄寫的是保護殼
+        title = "[販售] 桃園 iPhone 18pro 科技織紋 淺褐色"
+        body = "[型號] iPhone18Pro科技織紋保護殼\n[規格] 淺褐色\n[保固] 依原廠規定\n[售價] 1300元\n"
+        self.assertIsNone(T.rule_extract(title, body)["model"])
+        self.assertTrue(T.not_single_iphone({"title": title, "body": body}))
+        # 價格高於底價也一樣是配件
+        self.assertIsNone(T.rule_extract(title, body.replace("1300", "3500"))["model"])
+
+    def test_bundled_accessory_in_model_field_kept(self):
+        for model in ("iPhone 15 Pro 送保護殼", "iPhone 15 Pro（含殼）", "iPhone 15 Pro + 玻璃貼"):
+            body = f"[型號] {model}\n[售價] 20000\n"
+            self.assertEqual(T.rule_extract("[販售] 台北 iPhone 15 Pro", body)["model"], "iPhone 15 Pro", model)
+
+    def test_cheap_without_storage(self):
+        row = {"title": "[販售] 全國 TORRAS Ostand Spin Air MagSafe", "model": "iPhone 17 Pro Max",
+               "storage": "未知", "price": "1100"}
+        self.assertEqual(T.misparsed_reason(row), "無容量低價")
+        self.assertIsNone(T.misparsed_reason(dict(row, price="3000")))
+        self.assertIsNone(T.misparsed_reason(dict(row, storage="64GB")))
+        parsed = {"model": "iPhone 17 Pro", "storage": None, "price": 2999}
+        self.assertIsNone(T.build_fields(parsed))
+        self.assertIsNotNone(T.build_fields(dict(parsed, price=3000)))
+        self.assertIsNotNone(T.build_fields(dict(parsed, storage="256GB")))
+
     def test_misparsed_reason(self):
         row = {"title": "[販售] 全國 iphone 17 pro max 原廠織紋殼", "model": "iPhone 17 Pro Max", "storage": "未知"}
         self.assertEqual(T.misparsed_reason(row), "配件")
