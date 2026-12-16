@@ -53,7 +53,7 @@ class JpPagesTest(unittest.TestCase):
             self.assertEqual(P.best_line(groups, P.TEXT["zh"], key), "")
 
     def test_schedule_displayed_once_on_each_comparison_home(self):
-        for relative in ("jp/index.html", "jp/ja/index.html"):
+        for relative in ("kaitori/cht/index.html", "kaitori/index.html"):
             page = (ROOT / "site" / relative).read_text(encoding="utf-8")
             self.assertEqual(page.count("9:40"), 1)
             self.assertEqual(page.count("21:40"), 1)
@@ -107,15 +107,17 @@ class JpPagesTest(unittest.TestCase):
     def test_page_metadata_and_links(self):
         latest = [row("mobile-mix", 173000), row("アメモバ", 151000, condition="中古上限"),
                   row("イオシス", 166000, source_url="javascript:alert(1)")]
-        for lang, path in (("zh", "jp/iphone-17-pro/"), ("ja", "jp/ja/iphone-17-pro/")):
+        for lang, path in (("zh", "kaitori/iphone-17-pro/cht/"), ("ja", "kaitori/iphone-17-pro/")):
             html = P.page_html({"latest": latest}, "iPhone 17 Pro", lang, SITE)
             self.assertIn(f'<link rel="canonical" href="{SITE}{path}">', html)
-            self.assertIn(f'hreflang="zh-Hant-TW" href="{SITE}jp/iphone-17-pro/"', html)
-            self.assertIn(f'hreflang="ja" href="{SITE}jp/ja/iphone-17-pro/"', html)
+            self.assertIn(f'hreflang="zh-Hant-TW" href="{SITE}kaitori/iphone-17-pro/cht/"', html)
+            self.assertIn(f'hreflang="ja" href="{SITE}kaitori/iphone-17-pro/"', html)
             self.assertIn("2026年10月", html)
             self.assertIn("G-G3GH12TQSZ", html)
-            self.assertIn('href="../?m=iPhone+17+Pro&amp;c=used"', html)
-            self.assertIn('href="../iphone-air/"', html)
+            home, others = ("../", "../iphone-air/") if lang == "ja" else ("../../cht/", "../../iphone-air/cht/")
+            self.assertIn(f'href="{home}?m=iPhone+17+Pro&amp;c=used"', html)
+            self.assertIn(f'href="{others}"', html)
+            self.assertEqual('<meta name="robots" content="noindex,follow">' in html, lang == "zh")
             self.assertNotIn("javascript:", html)
             self.assertEqual(html.count("jp-none"), 3)  # 只有中古表的 mobile-mix、イオシス
             self.assertIn("¥173,000", html)
@@ -130,10 +132,10 @@ class JpPagesTest(unittest.TestCase):
         self.assertIn("2026-10-18 00:47", html)
         self.assertNotIn("2026-11-01", html)
         dates = S.sitemap_lastmods({}, jp_latest=latest)
-        for lang in ("zh", "ja"):
-            # sitemap 沿用全站台灣日期；頁面可見時間顯示日本時間。
-            self.assertEqual(dates[P.model_url(SITE, lang, "iPhone 17 Pro")], "2026-10-17")
-            self.assertEqual(dates[P.model_url(SITE, lang, "iPhone 18 Pro")], "2026-11-01")
+        # sitemap 只列日文版；沿用全站台灣日期，頁面可見時間顯示日本時間。
+        self.assertEqual(dates[P.model_url(SITE, "ja", "iPhone 17 Pro")], "2026-10-17")
+        self.assertEqual(dates[P.model_url(SITE, "ja", "iPhone 18 Pro")], "2026-11-01")
+        self.assertNotIn(P.model_url(SITE, "zh", "iPhone 17 Pro"), dates)
         invalid = P.page_html({"latest": [row("アメモバ", 173000, last_checked="invalid")]},
                               "iPhone 17 Pro", "zh", SITE)
         self.assertNotIn("【年月】", invalid)
@@ -156,17 +158,20 @@ class JpPagesTest(unittest.TestCase):
                 "2026-10-18T00:47:44+09:00,,https://amemoba.com/smartphone/iphone/iphone-18-pro/\n", encoding="utf-8")
             subprocess.run([sys.executable, str(ROOT / "site/build_site.py"), "--data", str(data), "--out", str(out)],
                            check=True, capture_output=True)
-            self.assertTrue((out / "jp/iphone-18-pro/index.html").exists())
-            self.assertTrue((out / "jp/ja/iphone-18-pro/index.html").exists())
-            self.assertFalse((out / "jp/iphone-air").exists())
-            self.assertNotIn("iphone-air/", (out / "jp/iphone-18-pro/index.html").read_text())
+            self.assertTrue((out / "kaitori/iphone-18-pro/cht/index.html").exists())
+            self.assertTrue((out / "kaitori/iphone-18-pro/index.html").exists())
+            self.assertFalse((out / "kaitori/iphone-air").exists())
+            self.assertNotIn("iphone-air/", (out / "kaitori/iphone-18-pro/cht/index.html").read_text())
             sitemap = (out / "sitemap.xml").read_text()
-            self.assertIn(SITE + "jp/iphone-18-pro/", sitemap)
-            self.assertIn(SITE + "jp/ja/iphone-18-pro/", sitemap)
-            for index in ("jp/index.html", "jp/ja/index.html"):
+            self.assertNotIn("/jp/", sitemap)
+            self.assertNotIn("/cht/", sitemap)
+            self.assertIn("/jp/ja/* /kaitori/:splat 301", (out / "_redirects").read_text())
+            self.assertIn("/jp/iphone-18-pro/ /kaitori/iphone-18-pro/cht/ 301", (out / "_redirects").read_text())
+            self.assertIn(SITE + "kaitori/iphone-18-pro/", sitemap)
+            for index, link in (("kaitori/cht/index.html", "../iphone-18-pro/cht/"), ("kaitori/index.html", "iphone-18-pro/")):
                 html = (out / index).read_text()
                 self.assertNotIn("<!--JP_MODEL_LINKS-->", html)
-                self.assertIn('<a href="iphone-18-pro/">', html)
+                self.assertIn(f'<a href="{link}">', html)
                 self.assertIn("¥200,000", html)
                 self.assertIn('id="updated" data-snapshot="true"', html)
                 self.assertIn("2026-10-18 00:47（日本時間）", html)

@@ -5,7 +5,7 @@
   const SHOPS = ['mobile-mix', 'イオシス', 'アメモバ', 'モバステ'];
   const STORAGES = ['256GB', '512GB', '1TB', '2TB'];
   const DAY = 86400000;
-  // 介面文字：中文版 jp/、日文版 jp/ja/ 共用同一份程式，依 <html lang> 切換。
+  // 介面文字：日文版 kaitori/、中文版 kaitori/cht/ 共用同一份程式，依 <html lang> 切換。
   const I18N = {
     zh: {none:'尚無紀錄', notBuying:'不收', since:'此價自 ', jst:'（日本時間）', shopUpdated:'；店家更新日：', unmarked:'未標示',
       sell:'イオシス販賣價（最低）', sellChecked:'確認：', sellNote:'未開封列未使用品最低價。中古列 A／B／C 級最低價。', storage:'容量', spread:'價差', best:'最高', preparing:'資料準備中', noPublic:'這段期間沒有價格紀錄',

@@ -604,12 +604,11 @@ def sitemap_lastmods(data, data_dir=None, jp_latest=()):
                 newest(canonical_url(post), [post.get("published"), post.get("updated")])
     jp_day = max((day for row in jp_latest if (day := sitemap_day(row.get("last_checked")))), default="")
     if jp_day:
-        lastmods[SITE_URL + "jp/"] = lastmods[SITE_URL + "jp/ja/"] = jp_day
+        lastmods[SITE_URL + "kaitori/"] = jp_day
     from jp_pages import MODELS, model_url
     for model in MODELS:
         values = [r.get("last_checked") for r in jp_latest if r.get("model") == model]
-        for lang in ("zh", "ja"):
-            newest(model_url(SITE_URL, lang, model), values)
+        newest(model_url(SITE_URL, "ja", model), values)
     return lastmods
 
 
@@ -617,7 +616,7 @@ def sitemap_xml(data, today=None, column_urls=(), extra_urls=(), lastmods=None):
     """只列標準網址；today 留作舊呼叫端相容參數，不作為 lastmod。"""
     from model_pages import model_url_path, model_indexable
     lastmods = sitemap_lastmods(data) if lastmods is None else lastmods
-    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "about/", SITE_URL + "prices", SITE_URL + "jp/", SITE_URL + "jp/ja/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
+    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "about/", SITE_URL + "prices", SITE_URL + "kaitori/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
     urls += list(column_urls)
     urls += list(extra_urls)
     items = ""
@@ -686,6 +685,14 @@ def build(out_dir, data_dir=DATA_DIR):
     Path(out_dir, "_headers").write_text(
         '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n'
         '/data/*\n  Cache-Control: no-store\n', encoding="utf-8")
+    # 日文買取頁改到 kaitori/、中文版在 kaitori/<機型>/cht/；舊網址（jp/ja/、jp/<機型>/）永久轉址。
+    # jp/ 底下還有 jp.css、jp.js、data.json，所以舊中文頁逐一列出，不用萬用字元。
+    from jp_pages import MODELS, slug as jp_slug
+    rules = ["/jp/ja /kaitori/ 301", "/jp/ja/* /kaitori/:splat 301", "/jp /kaitori/cht/ 301", "/jp/ /kaitori/cht/ 301"]
+    for model in MODELS:
+        s = jp_slug(model)
+        rules += [f"/jp/{s} /kaitori/{s}/cht/ 301", f"/jp/{s}/ /kaitori/{s}/cht/ 301"]
+    Path(out_dir, "_redirects").write_text("\n".join(rules) + "\n", encoding="utf-8")
     return data
 
 

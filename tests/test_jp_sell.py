@@ -85,7 +85,7 @@ class SellTest(unittest.TestCase):
                 for row in payload['sell']:
                     self.assertEqual(set(row), set(B.SELL_FIELDS))
                 P.render_jp_pages(root / 'output', payload, 'https://example.test/')
-                html = (root / 'output/jp/index.html').read_text()
+                html = (root / 'output/kaitori/cht/index.html').read_text()
                 # 只有中古資料，主頁預設未開封不顯示販賣區。
                 self.assertNotIn('イオシス販賣價（最低）', html)
                 self.assertEqual(payload['latest'], [])
@@ -97,9 +97,9 @@ class SellTest(unittest.TestCase):
             payload.update(sell=[sell('未使用品', 180000), sell('中古C', 120000)],
                            latest=[dict(sell(), condition='未開封', color='')])
             P.render_jp_pages(root / 'output', payload, 'https://example.test/')
-            for lang, path in [('zh', ''), ('ja', 'ja/')]:
-                home = (root / f'output/jp/{path}index.html').read_text()
-                page = (root / f'output/jp/{path}iphone-18-pro/index.html').read_text()
+            for lang, path in [('zh', 'cht/'), ('ja', '')]:
+                home = (root / f'output/kaitori/{path}index.html').read_text()
+                page = (root / f'output/kaitori/iphone-18-pro/{path}index.html').read_text()
                 self.assertIn(P.TEXT[lang]['sell'], home)
                 self.assertLess(home.index('價差為最高價減最低價' if lang == 'zh' else '価格差は最高価格と最低価格の差'),
                                 home.index('<div id="sell">'))
