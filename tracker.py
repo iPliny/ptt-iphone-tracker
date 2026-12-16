@@ -677,7 +677,7 @@ def sells_other_product(title, body):
 
 MIN_PHONE_PRICE = 3000  # 抓不到容量又低於這個價，一定不是整支 iPhone（多半是配件）
 _ACCESSORY_MODEL_RE = re.compile(r"殼|保護套|保護貼|玻璃貼|鏡頭貼|充電器|充電線|傳輸線|豆腐頭|耳機|錶帶|卡夾|支架|包膜")
-_ACCESSORY_GIVEN_RE = re.compile(r"[送附含贈配]\s*(?:一個|1個|有)?\s*$")
+_ACCESSORY_GIVEN_RE = re.compile(r"[送附含贈配][^\s,，、/]{0,4}$")
 
 
 def _accessory_in_model_line(model_line):
@@ -735,10 +735,17 @@ def misparsed_reason(row):
     return None
 
 
+def _first_model_line(body):
+    blocks = split_blocks(strip_signature(body))
+    iphone_blocks = [b for b in blocks if _looks_like_iphone(b)]
+    fields = iphone_blocks[0] if iphone_blocks else blocks[0]
+    return next((l for l in _field(fields, "型號", "品名", "物品").splitlines() if l.strip()), "")
+
+
 def not_single_iphone(art):
     """新規則明確判定不是單支 iPhone：配件文，或一篇賣多支。只是抓不到售價之類的不算。"""
     raw = rule_extract(art["title"], art["body"])
-    return (is_accessory_post(art["title"], raw["storage"], price=raw.get("price")) or multi_phone_title(art["title"])
+    return (is_accessory_post(art["title"], raw["storage"], _first_model_line(art["body"]), raw.get("price")) or multi_phone_title(art["title"])
             or sells_other_product(art["title"], art["body"]) or bool(extract_items(art["title"], art["body"])))
 
 

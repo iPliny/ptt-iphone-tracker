@@ -165,6 +165,14 @@ class RuleExtractTest(unittest.TestCase):
         body = "[型號] iPhone 15 Pro\n[規格] 256GB\n[售價] 1500"
         self.assertIsNotNone(T.build_fields(T.rule_extract("[販售] 台中 iPhone 15 Pro 256G 螢幕破", body)))
         self.assertFalse(T.is_accessory_post("[販售] iPhone 18 Pro", "未知", "iPhone 18 Pro 附殼", 30000))
+        self.assertFalse(T.is_accessory_post("[販售] iPhone 15 Pro", "未知", "iPhone 15 Pro 送保護殼", 28000))
+        body = "[型號] iPhone 15 Pro 送保護殼\n[售價] 28000"
+        self.assertIsNotNone(T.build_fields(T.rule_extract("[販售] 台中 iPhone 15 Pro", body)))
+
+    def test_reparse_flags_model_field_accessory_priced_over_floor(self):
+        body = "[型號] iPhone 18 Pro 科技織紋保護殼\n[售價] 3500"
+        art = {"title": "[販售] 桃園 iPhone 18pro 科技織紋", "body": body}
+        self.assertTrue(T.not_single_iphone(art))
 
     def test_brand_new_and_price_units(self):
         body = "[型號] iPhone 17\n[規格] 256G 黑 全新未拆封\n[保固] 2027/7/10\n[售價] 2.5萬"
