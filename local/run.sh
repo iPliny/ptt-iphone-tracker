@@ -27,7 +27,7 @@ if [ "$#" -ne 1 ] || [ "$1" != "--locked" ]; then
 fi
 "$PTT_PYTHON" -m jp.local_lock --check
 
-PTT_DATA_DIR="${PTT_DATA_DIR:-$HOME/Documents/Codex/dispatch/ptt-iphone-data}"
+PTT_DATA_DIR="${PTT_DATA_DIR:-$HOME/Projects/Codex/dispatch/ptt-iphone-data}"
 PTT_DATA_DIR="$(cd "$PTT_DATA_DIR" && pwd -P)"
 export GIT_TERMINAL_PROMPT=0
 top="$(git -C "$PTT_DATA_DIR" rev-parse --show-toplevel)"
