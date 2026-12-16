@@ -135,6 +135,22 @@ class ColumnTest(unittest.TestCase):
             redirects = f.read()
         self.assertIn("/column/* /weekly/ 301", redirects)
 
+    def test_weekly_gets_previous_week_statistics(self):
+        # 2026-12-16 POYU：統計併入同一期週報；出刊日（週日）對應前一週（週日～週六）。
+        C.write_issue(self.dir, today=date(2026, 10, 4))
+        issues = C.load_issues(os.path.join(self.dir, "column"))
+        issue = C.issue_for_weekly(issues, "2026-10-04")
+        self.assertEqual(issue["week_start"], "2026-09-27")
+        self.assertIsNone(C.issue_for_weekly(issues, "2026-10-11"))
+        self.assertIsNone(C.issue_for_weekly(issues, "not-a-date"))
+        html, faq = C.weekly_section(issue, "../../")
+        self.assertIn('id="weekly-data"', html)
+        self.assertIn("<table>", html)
+        self.assertIn('href="../../market/#faq"', html)
+        self.assertTrue(faq)
+        self.assertNotIn("成交價", html)
+        self.assertNotIn("推估", html)
+
     def test_no_issues_no_column(self):
         out = os.path.join(self.dir, "out")
         S.build(out, self.dir)
