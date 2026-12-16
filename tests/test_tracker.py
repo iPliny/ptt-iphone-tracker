@@ -147,6 +147,33 @@ class RuleExtractTest(unittest.TestCase):
         body = "[型號] 犀牛盾手機殼 iPhone 15 Pro 用\n[售價] 1500"
         self.assertIsNone(T.build_fields(T.rule_extract("[販售] iPhone 15 Pro 手機殼", body)))
 
+    def test_accessory_in_model_field_without_title_keyword(self):
+        # 2026-12-16 實際文章 M.1796784436：標題沒有「殼」，型號欄寫保護殼，售價 1300，曾被當成 iPhone 18 Pro 未知
+        body = "[型號] iPhone18Pro科技織紋保護殼\n[規格] 淺褐色\n[保固] 依原廠規定\n[售價] 1300"
+        title = "[販售] 桃園 iPhone 18pro 科技織紋 淺褐色"
+        self.assertIsNone(T.build_fields(T.rule_extract(title, body)))
+
+    def test_no_storage_and_cheap_is_not_a_phone(self):
+        title = "[販售] 台北 iPhone 17 Pro Max 磁吸 Ostand"
+        for price, kept in ((2999, False), (3000, True)):
+            body = f"[型號] iPhone 17 Pro Max\n[售價] {price}"
+            self.assertEqual(T.build_fields(T.rule_extract(title, body)) is not None, kept, price)
+
+    def test_phone_with_free_case_or_storage_is_kept(self):
+        body = "[型號] iPhone 15 Pro 送保護殼\n[規格] 256G 黑\n[售價] 28000"
+        self.assertIsNotNone(T.build_fields(T.rule_extract("[販售] 台中 iPhone 15 Pro 256G", body)))
+        body = "[型號] iPhone 15 Pro\n[規格] 256GB\n[售價] 1500"
+        self.assertIsNotNone(T.build_fields(T.rule_extract("[販售] 台中 iPhone 15 Pro 256G 螢幕破", body)))
+        self.assertFalse(T.is_accessory_post("[販售] iPhone 18 Pro", "未知", "iPhone 18 Pro 附殼", 30000))
+        self.assertFalse(T.is_accessory_post("[販售] iPhone 15 Pro", "未知", "iPhone 15 Pro 送保護殼", 28000))
+        body = "[型號] iPhone 15 Pro 送保護殼\n[售價] 28000"
+        self.assertIsNotNone(T.build_fields(T.rule_extract("[販售] 台中 iPhone 15 Pro", body)))
+
+    def test_reparse_flags_model_field_accessory_priced_over_floor(self):
+        body = "[型號] iPhone 18 Pro 科技織紋保護殼\n[售價] 3500"
+        art = {"title": "[販售] 桃園 iPhone 18pro 科技織紋", "body": body}
+        self.assertTrue(T.not_single_iphone(art))
+
     def test_brand_new_and_price_units(self):
         body = "[型號] iPhone 17\n[規格] 256G 黑 全新未拆封\n[保固] 2027/7/10\n[售價] 2.5萬"
         f = T.build_fields(T.rule_extract("[販售] 台北 iPhone 17 256GB 黑 全新", body))
