@@ -227,7 +227,7 @@ def checked_at(latest):
 
 
 def model_url(site_url, lang, model):
-    return site_url + ("jp/ja/" if lang == "ja" else "jp/") + slug(model) + "/"
+    return site_url + "kaitori/" + slug(model) + "/" + ("" if lang == "ja" else "cht/")
 
 
 def page_html(payload, model, lang, site_url, models=MODELS):
@@ -246,12 +246,13 @@ def page_html(payload, model, lang, site_url, models=MODELS):
     description = lead + t["desc_tail"] if len(lead + t["desc_tail"]) <= 160 else lead
     url = model_url(site_url, lang, model)
     other_lang = "zh" if lang == "ja" else "ja"
-    root = "../../../" if lang == "ja" else "../../"   # 網站根目錄
-    jp_root = "../../" if lang == "ja" else "../"      # jp/（jp.css 所在）
-    home = "../"                                       # 同語言的日本買取主頁
+    up = "../../" if lang == "ja" else "../../../"
+    root = up                                          # 網站根目錄
+    jp_root = up + "jp/"                               # jp/（jp.css 所在，兩個語言共用）
+    home = "../" if lang == "ja" else "../../cht/"      # 同語言的日本買取主頁
     ld = json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": t["brand"], "item": site_url},
-        {"@type": "ListItem", "position": 2, "name": t["top"], "item": site_url + ("jp/ja/" if lang == "ja" else "jp/")},
+        {"@type": "ListItem", "position": 2, "name": t["top"], "item": site_url + ("kaitori/" if lang == "ja" else "kaitori/cht/")},
         {"@type": "ListItem", "position": 3, "name": model, "item": url}]}, ensure_ascii=False).replace("</", "<\\/")
     sections = []
     for cond, sid, groups, offered in (("未開封", "new", new_groups, new_offered),
@@ -263,10 +264,12 @@ def page_html(payload, model, lang, site_url, models=MODELS):
                         f'<p class="intro">{E(t["cond_note"][cond])}</p>{content}{sell_block(payload, model, cond, t)}'
                         f'<p class="hint"><a href="{home}?m={E(model.replace(" ", "+"))}'
                         f'{"&amp;c=used" if cond != "未開封" else ""}">{t["interactive"]}</a></p></section>')
-    others = "".join(f'<li><a href="../{slug(m)}/">{E(m)}</a></li>' for m in models if m != model)
-    switch = f'{jp_root}{slug(model)}/' if lang == "ja" else f'../ja/{slug(model)}/'
+    nxt = "" if lang == "ja" else "cht/"
+    others = "".join(f'<li><a href="{'../' if lang == 'ja' else '../../'}{slug(m)}/{nxt}">{E(m)}</a></li>' for m in models if m != model)
+    switch = "cht/" if lang == "ja" else "../"
     hreflang = "".join(f'  <link rel="alternate" hreflang="{TEXT[l]["lang"]}" href="{E(model_url(site_url, l, model))}">\n'
                        for l in ("zh", "ja"))
+    robots = '  <meta name="robots" content="noindex,follow">\n' if lang == "zh" else ""
     return f"""<!doctype html>
 <html lang="{t['lang']}">
 <head>
@@ -286,7 +289,7 @@ def page_html(payload, model, lang, site_url, models=MODELS):
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="{root}favicon.svg">
   <title>{E(title)}</title>
-  <meta name="description" content="{E(description)}">
+{robots}  <meta name="description" content="{E(description)}">
   <link rel="canonical" href="{E(url)}">
 {hreflang}{social_meta(title, description, url, site_url, locale='ja_JP' if lang == 'ja' else 'zh_TW')}
   <link rel="stylesheet" href="{root}style.css">
@@ -317,20 +320,30 @@ def page_html(payload, model, lang, site_url, models=MODELS):
 
 
 def render_jp_pages(out_dir, payload, site_url):
-    """輸出 jp/<slug>/、jp/ja/<slug>/，並把主頁的機型連結與預設比較表寫進 HTML；回傳 sitemap 網址。"""
-    out = Path(out_dir) / "jp"
+    """輸出 kaitori/<slug>/（日文，主版本）與 jp/<slug>/（中文，noindex），並把主頁的機型連結與預設比較表寫進 HTML。
+
+    中文版在日文頁底下的 cht/（kaitori/<slug>/cht/、kaitori/cht/）。回傳要列入 sitemap 的網址（只有日文版）。
+    jp.css、jp.js、data.json 仍在 jp/，兩個語言共用。
+    """
+    out = Path(out_dir)
     latest = payload.get("latest") or []
     models = [m for m in MODELS if any(r.get("model") == m for r in latest)]
     urls = []
     for model in models:
         for lang in ("zh", "ja"):
-            path = out / ("ja" if lang == "ja" else "") / slug(model) / "index.html"
+            path = out / "kaitori" / slug(model) / ("" if lang == "ja" else "cht") / "index.html"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(page_html(payload, model, lang, site_url, models), encoding="utf-8")
-            urls.append(model_url(site_url, lang, model))
-    for lang, index in (("zh", out / "index.html"), ("ja", out / "ja" / "index.html")):
+            if lang == "ja":
+                urls.append(model_url(site_url, lang, model))
+    for lang, rel in (("zh", Path("cht") / "index.html"), ("ja", Path("index.html"))):
+        (out / "kaitori" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / "kaitori" / rel).write_text((Path(__file__).parent / "kaitori" / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    for lang, index in (("zh", out / "kaitori" / "cht" / "index.html"), ("ja", out / "kaitori" / "index.html")):
         html = index.read_text(encoding="utf-8")
-        links = '<ul class="jp-models">' + "".join(f'<li><a href="{slug(m)}/">{E(m)}</a></li>' for m in models) + "</ul>"
+        tail = "/cht/" if lang == "zh" else "/"
+        head = "../" if lang == "zh" else ""
+        links = '<ul class="jp-models">' + "".join(f'<li><a href="{head}{slug(m)}{tail}">{E(m)}</a></li>' for m in models) + "</ul>"
         html = html.replace("<!--JP_MODEL_LINKS-->", links)
         when = checked_at(latest)
         if when:

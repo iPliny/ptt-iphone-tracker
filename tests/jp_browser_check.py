@@ -31,7 +31,7 @@ def check(site, home_site, screenshots):
             route.fulfill(path=path, content_type=mimetypes.guess_type(path)[0] or "application/octet-stream")
 
         page.route("**/*", serve)
-        page.goto("http://preview.test/jp/")
+        page.goto("http://preview.test/kaitori/cht/")
         page.wait_for_selector("#trend svg")
         assert page.locator(".jp-table tbody tr").count() == 4
         assert "シルバー 不收" in page.locator("#comparison").inner_text()
@@ -58,11 +58,11 @@ def check(site, home_site, screenshots):
         page.set_viewport_size({"width": 1440, "height": 500})
         page.emulate_media(color_scheme="light")
         page.goto("http://home.test/")
-        page.wait_for_selector('header a[href="jp/"]')
-        assert page.locator('header a[href="jp/"]').inner_text() == "日本買取價"
+        page.wait_for_selector('header a[href="kaitori/cht/"]')
+        assert page.locator('header a[href="kaitori/cht/"]').inner_text() == "日本買取價"
         page.locator("header").screenshot(path=screenshots / "homepage-header.png")
         # 無日本資料的建置仍有可用空狀態。
-        page.goto("http://home.test/jp/")
+        page.goto("http://home.test/kaitori/cht/")
         page.wait_for_selector("#statuses article")
         assert "資料準備中" in page.locator("#comparison").inner_text()
         assert not page.locator("#downloads a").count()

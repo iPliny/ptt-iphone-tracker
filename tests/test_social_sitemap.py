@@ -90,7 +90,7 @@ class SocialSitemapTest(unittest.TestCase):
         self.assertEqual(urls[S.SITE_URL + 'market/'], '2026-10-08')
         self.assertEqual(urls[S.SITE_URL + 'models/iphone-15'], '2026-10-06')
         self.assertIsNone(urls[S.SITE_URL + 'models/iphone-7'])
-        self.assertIsNone(urls[S.SITE_URL + 'jp/'])
+        self.assertIsNone(urls[S.SITE_URL + 'kaitori/'])
         self.assertIsNone(urls[S.SITE_URL + 'prices'])
         self.assertNotIn(S.SITE_URL + 'column/', urls)
         self.assertNotIn('2099', xml)
@@ -122,7 +122,7 @@ class SocialSitemapTest(unittest.TestCase):
                             self.assertEqual(len(head.metas.get(key, [])), 1, key)
                         self.assertEqual(head.metas['og:image'], [base + 'og.png'])
                         self.assertEqual(head.metas['twitter:card'], ['summary_large_image'])
-                        locale = 'ja_JP' if '/jp/ja/' in str(path) else 'zh_TW'
+                        locale = 'ja_JP' if '/kaitori/' in str(path) and '/cht/' not in str(path) else 'zh_TW'
                         self.assertEqual(head.metas['og:locale'], [locale])
                         if path == self.out / 'model.html':
                             # 舊入口尚未給定 m；canonical 與 og:url 由 model.js 同步設定。
@@ -133,7 +133,8 @@ class SocialSitemapTest(unittest.TestCase):
                 self.assertTrue((self.out / 'og.png').is_file())
                 self.assertTrue((self.out / 'column/2026-09-27/index.html').is_file())
                 self.assertTrue((self.out / 'weekly/2026-10-18/index.html').is_file())
-                self.assertTrue((self.out / 'jp/ja/iphone-17-pro/index.html').is_file())
+                self.assertTrue((self.out / 'kaitori/iphone-17-pro/index.html').is_file())
+                self.assertTrue((self.out / 'kaitori/iphone-17-pro/cht/index.html').is_file())
                 home = (self.out / 'index.html').read_text()
                 self.assertIn('<title>PTT MacShop交易觀測｜二手 iPhone 行情與成交追蹤</title>', home)
                 self.assertIn('<h1>PTT MacShop交易觀測</h1>', home)
@@ -167,11 +168,10 @@ class SocialSitemapTest(unittest.TestCase):
         self.assertEqual(urls[S.SITE_URL + 'weekly/2026-10-18/'], '2026-10-19')
         self.assertEqual(urls[S.SITE_URL + 'weekly/'], '2026-10-19')
         self.assertEqual(urls[S.SITE_URL + 'models/iphone-15'], '2026-10-10')
-        for suffix in ('jp/', 'jp/ja/', 'jp/iphone-17-pro/', 'jp/ja/iphone-17-pro/'):
+        for suffix in ('kaitori/', 'kaitori/iphone-17-pro/'):
             self.assertEqual(urls[S.SITE_URL + suffix], '2026-10-17')
 
     def test_missing_jp_data_does_not_get_lastmod(self):
         S.build(str(self.out), str(self.data))
         urls = entries((self.out / 'sitemap.xml').read_text())
-        self.assertIsNone(urls[S.SITE_URL + 'jp/'])
-        self.assertIsNone(urls[S.SITE_URL + 'jp/ja/'])
+        self.assertIsNone(urls[S.SITE_URL + 'kaitori/'])

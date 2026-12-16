@@ -92,12 +92,12 @@
 - 驗收／回復方式見 `docs/jp-buyback-validation.md`；fixture 來源見 `tests/fixtures/jp/README.md`。離線測試使用暫存目錄，不連網、不寫專案資料。
 
 ### 2026-10-08 日本買取頁日文版
-- POYU 要日文版、中文版照留：`site/jp/index.html`（中文，`jp/`）與 `site/jp/ja/index.html`（日文，`jp/ja/`）共用 `site/jp/jp.js`，介面字串在 `I18N`（zh／ja），依 `<html lang>` 切換；日文頁 `<body data-base="../">` 讓它讀 `jp/data.json`。兩頁互設 hreflang、頁首互相切換，sitemap 都列入。改頁面文字時兩個 HTML 與 `I18N` 一起改。
+- 2026-12-16 POYU 改版：日文版是主版本，網址 `kaitori/`（總覽，範本 `site/kaitori/index.html`）與 `kaitori/<slug>/`；中文版放在 `kaitori/cht/`、`kaitori/<slug>/cht/`（範本 `site/kaitori/cht/index.html`），`noindex,follow` 且不列入 sitemap。`jp.css`、`jp.js`、`data.json` 仍在 `jp/`，兩個語言共用（日文／中文頁用 `<body data-base>` 指到 `jp/`）。舊網址由建置時產生的 `_redirects` 301：`jp/ja/*`→`kaitori/*`、`jp/`→`kaitori/cht/`、`jp/<slug>/`→`kaitori/<slug>/cht/`（逐一列出，不能用萬用字元，否則會吃掉 `jp/jp.css`）。兩版共用 `site/jp/jp.js`，介面字串在 `I18N`（zh／ja），依 `<html lang>` 切換；兩頁互設 hreflang、頁首互相切換。改頁面文字時兩個 HTML 與 `I18N` 一起改。
 - 2026-10-09 POYU 要在比較表上方加「快報」（日文「速報」）：`jp.js` 的 `flash` 取 `runs.csv` 最後一次成功抓取的時間，從當次的未開封・SIMフリー主價改價中各挑漲最多、跌最多一筆（首次觀測、色價、異常價不算），全部在前端計算，`data.json` 不變。最新成功抓取沒有可計主價改價時，回溯最近 7 天內有改價的成功抓取，並標示最新與採用的兩個時間。最近變動預設顯示 10 筆，更多按鈕可展開全部或收起。
 
 - 2026-10-18 POYU 同意加「未開封／中古」切換：頁首按鈕切換整頁（快報、比較表、走勢、最近變動）用 `未開封` 或 `中古上限`，`jp.js` 的 `setCondition` 控制 `mainRow`／`publicRow`；中古網址為 `?c=used`。整份資料沒有該狀態的店（mobile-mix 只收未開封）在比較表顯示「不收中古」。說明文字中的狀態名用 `data-cond-label`，只在某狀態顯示的用 `data-cond-only`。電信版本仍不顯示。
 
-- 2026-10-18 POYU 要日本頁做 SEO：`site/jp_pages.py` 在建置時輸出各機型靜態頁 `jp/<slug>/`（中文）與 `jp/ja/<slug>/`（日文），標題帶年月，並列未開封與中古的主價比較表（不含色價），互設 hreflang、列入 sitemap。主頁的 `<!--JP_MODEL_LINKS-->` 換成機型連結，`#comparison` 先放 18 Pro 未開封比較表，JavaScript 載入後接手；主頁支援 `?m=<機型>` 預選機型。異常價判斷 `visible_prices` 與 `jp.js` 的 `visiblePrices` 相同，改一邊要改另一邊；介面文字在 `TEXT`，與 `I18N` 一起改。
+- 2026-10-18 POYU 要日本頁做 SEO：`site/jp_pages.py` 在建置時輸出各機型靜態頁 `kaitori/<slug>/`（日文，主版本）與 `kaitori/<slug>/cht/`（中文，noindex），標題帶年月，並列未開封與中古的主價比較表（不含色價），互設 hreflang、列入 sitemap。主頁的 `<!--JP_MODEL_LINKS-->` 換成機型連結，`#comparison` 先放 18 Pro 未開封比較表，JavaScript 載入後接手；主頁支援 `?m=<機型>` 預選機型。異常價判斷 `visible_prices` 與 `jp.js` 的 `visiblePrices` 相同，改一邊要改另一邊；介面文字在 `TEXT`，與 `I18N` 一起改。
 
 ### 2026-10-11 Claude 萃取（規則抓不到時）
 - `--extractor` 預設 `auto`：環境有 `ANTHROPIC_API_KEY` 時為 `claude`，否則 `rules`，本機與沒設 secret 的行為不變。`track.yml` 從 repo secret `ANTHROPIC_API_KEY` 帶入。

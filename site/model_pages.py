@@ -272,18 +272,18 @@ def build_model_pages(out_dir, data, site_url):
 
 
 def link_duo_markets(out_dir, model_paths, jp_urls, site_url):
-    """只互連本輪實際建出的台灣與中文日本 Duo 頁，不新增頁面。"""
+    """只互連本輪實際建出的台灣與中文日本 Duo 頁（jp_urls 是日文頁網址，有日文頁才有中文頁），不新增頁面。"""
     from pathlib import Path
     tw_path = model_path("iPhone Duo")
-    jp_path = "jp/iphone-duo/index.html"
-    if tw_path not in model_paths or site_url + "jp/iphone-duo/" not in jp_urls:
+    jp_path = "kaitori/iphone-duo/cht/index.html"
+    if tw_path not in model_paths or site_url + "kaitori/iphone-duo/" not in jp_urls:
         return
     out = Path(out_dir)
     if not (out / tw_path).is_file() or not (out / jp_path).is_file():
         return
     for path, href, label in (
-        (tw_path, "../jp/iphone-duo/", "iPhone Duo 日本店家買取價（日圓）"),
-        (jp_path, "../../models/iphone-duo", "iPhone Duo 台灣 PTT 刊登行情"),
+        (tw_path, "../kaitori/iphone-duo/cht/", "iPhone Duo 日本店家買取價（日圓）"),
+        (jp_path, "../../../models/iphone-duo", "iPhone Duo 台灣 PTT 刊登行情"),
     ):
         page = out / path
         html = page.read_text(encoding="utf-8")
