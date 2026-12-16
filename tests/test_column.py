@@ -123,31 +123,17 @@ class ColumnTest(unittest.TestCase):
         self.assertFalse(C.write_issue(self.dir, today=date(2026, 10, 4))[1])
         self.assertTrue(C.write_issue(self.dir, today=date(2026, 10, 4), force=True)[1])
 
-    def test_build_renders_column_pages(self):
+    def test_build_no_longer_renders_column_pages(self):
+        # 2026-12-16 POYU：/column/ 停止輸出；統計快照仍在 data/column/，供週報寫稿。
         C.write_issue(self.dir, today=date(2026, 9, 27))
-        C.write_issue(self.dir, today=date(2026, 10, 4))
         out = os.path.join(self.dir, "out")
         S.build(out, self.dir)
-        with open(os.path.join(out, "column", "index.html"), encoding="utf-8") as f:
-            index = f.read()
-        with open(os.path.join(out, "column", "2026-09-20", "index.html"), encoding="utf-8") as f:
-            older = f.read()
-        # 入口頁是最新一期全文，canonical 指向該期網址
-        self.assertIn(f'<link rel="canonical" href="{S.SITE_URL}column/2026-09-27/">', index)
-        self.assertIn('href="../style.css"', index)
-        self.assertIn('href="../../style.css"', older)
-        self.assertLess(index.index("gtag/js?id=G-G3GH12TQSZ"), index.index("<title>"))
-        self.assertIn("歷期週報", index)
-        self.assertIn('href="../market/#faq">算法說明</a>', index)
-        self.assertNotIn("成交價", index)
-        self.assertNotIn("推估", index)
-        ld = re.search(r'<script type="application/ld\+json">(.*?)</script>', index, re.S).group(1)
-        self.assertEqual([x["@type"] for x in json.loads(ld)], ["Article", "BreadcrumbList", "FAQPage"])
-
-        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-        locs = [e.text for e in ElementTree.parse(os.path.join(out, "sitemap.xml")).findall("s:url/s:loc", ns)]
-        self.assertEqual(locs[-2:], [S.SITE_URL + "column/2026-09-27/", S.SITE_URL + "column/2026-09-20/"])
-        self.assertNotIn(S.SITE_URL + "column/", locs)
+        self.assertFalse(os.path.exists(os.path.join(out, "column")))
+        with open(os.path.join(out, "sitemap.xml"), encoding="utf-8") as f:
+            self.assertNotIn("/column/", f.read())
+        with open(os.path.join(out, "_redirects"), encoding="utf-8") as f:
+            redirects = f.read()
+        self.assertIn("/column/* /weekly/ 301", redirects)
 
     def test_no_issues_no_column(self):
         out = os.path.join(self.dir, "out")

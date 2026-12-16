@@ -202,7 +202,7 @@ def page_html(data, root="../"):
         <dl class="faq">{faq_html}</dl>
         <p class="hint">完整的資料來源與算法見 <a href="{root}about/">關於・資料方法</a>。</p>
       </section>
-      <p class="hint">點機型可看每日行情走勢、各容量比較與 PTT 原文。另有 <a href="{root}column/">二手 iPhone 行情週報</a>、<a href="{root}weekly/">iPhone 二手週報</a> 、<a href="{root}prices">歷代官方價格</a>與 <a href="{root}about/">關於・資料方法</a>。</p>
+      <p class="hint">點機型可看每日行情走勢、各容量比較與 PTT 原文。另有 <a href="{root}weekly/">iPhone 二手週報</a> 、<a href="{root}prices/">歷代官方價格</a>與 <a href="{root}about/">關於・資料方法</a>。</p>
     </article>
   </main>
   <footer class="wrap foot">

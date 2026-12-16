@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE_DIR = os.path.join(ROOT, "site")
 DATA_DIR = os.path.join(ROOT, "data")
 STATIC_FILES = ["favicon.svg", "og.png", "index.html", "model.html", "common.js", "app.js", "model.js", "watchlist.js", "style.css",
-                "prices.html", "prices.js", "prices.css", "official-prices.json"]
+                "prices.js", "prices.css", "official-prices.json"]
 TAIPEI = timezone(timedelta(hours=8))
 SITE_URL = "https://macshop.crawlsnek.com/"  # sitemap、robots 與 HTML 中繼資料共用的正式網址
 
@@ -592,10 +592,7 @@ def sitemap_lastmods(data, data_dir=None, jp_latest=()):
     if data_dir is not None:
         prices = Path(SITE_DIR) / "official-prices.json"
         if prices.exists():
-            newest(SITE_URL + "prices", [json.loads(prices.read_text(encoding="utf-8")).get("updated_at")])
-        from column import load_issues, issue_url
-        for issue in load_issues(os.path.join(data_dir, "column")):
-            newest(issue_url(issue), [issue.get("generated_at")])
+            newest(SITE_URL + "prices/", [json.loads(prices.read_text(encoding="utf-8")).get("updated_at")])
         from blog import load_posts, archived_original, canonical_url
         posts = load_posts(os.path.join(data_dir, "blog"), os.path.join(data_dir, "weekly"))
         newest(SITE_URL + "weekly/", [p.get(key) for p in posts for key in ("published", "updated")])
@@ -616,13 +613,11 @@ def sitemap_xml(data, today=None, column_urls=(), extra_urls=(), lastmods=None):
     """只列標準網址；today 留作舊呼叫端相容參數，不作為 lastmod。"""
     from model_pages import model_url_path, model_indexable
     lastmods = sitemap_lastmods(data) if lastmods is None else lastmods
-    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "about/", SITE_URL + "prices", SITE_URL + "kaitori/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
+    urls = [SITE_URL, SITE_URL + "market/", SITE_URL + "about/", SITE_URL + "prices/", SITE_URL + "kaitori/"] + [SITE_URL + model_url_path(m["model"]) for m in data["model_totals"] if model_indexable(m)]
     urls += list(column_urls)
     urls += list(extra_urls)
     items = ""
     for url in dict.fromkeys(urls):
-        if url == SITE_URL + "column/":
-            continue  # 入口顯示最新一期全文，canonical 指向該期。
         day = sitemap_day(lastmods.get(url))
         modified = f"<lastmod>{day}</lastmod>" if day else ""
         items += f"  <url><loc>{escape(url)}</loc>{modified}</url>\n"
@@ -639,6 +634,8 @@ def build(out_dir, data_dir=DATA_DIR):
     os.makedirs(out_dir, exist_ok=True)
     for name in STATIC_FILES:
         shutil.copy(os.path.join(SITE_DIR, name), os.path.join(out_dir, name))
+    Path(out_dir, "prices").mkdir(exist_ok=True)
+    shutil.copy(os.path.join(SITE_DIR, "prices", "index.html"), os.path.join(out_dir, "prices", "index.html"))
     if private_output.exists():
         shutil.rmtree(private_output)
     data = build_data(data_dir)
@@ -651,10 +648,13 @@ def build(out_dir, data_dir=DATA_DIR):
         read_csv(os.path.join(data_dir, "events.csv")), read_csv(os.path.join(data_dir, "listings.csv"))))
     from model_pages import build_model_pages
     paths = build_model_pages(out_dir, data, SITE_URL)
+    # 舊入口 model.html?m=… 只留給既有連結，不進索引；正式機型頁是 models/<機型>。
+    legacy = Path(out_dir) / "model.html"
+    if legacy.exists():
+        legacy.write_text(legacy.read_text(encoding="utf-8").replace("</head>", '<meta name="robots" content="noindex,follow">\n</head>', 1), encoding="utf-8")
     for row, path in zip(data["model_totals"], paths):
         write_json(os.path.join(out_dir, path[:-len(".html")] + ".json"), model_payload(data, row["model"]))
-    from column import render_column  # column.py 也會 import 這個檔，放在這裡避免循環
-    column_urls = render_column(out_dir, data_dir)
+    column_urls = []  # /column/ 頁面 2026-12-16 停止輸出（POYU）；統計快照 data/column/*.json 仍由 column.yml 產生，供週報寫稿用
     from blog import render_blog
     blog_urls = render_blog(out_dir, data_dir)
     from market import render_market
@@ -688,7 +688,7 @@ def build(out_dir, data_dir=DATA_DIR):
     # 日文買取頁改到 kaitori/、中文版在 kaitori/<機型>/cht/；舊網址（jp/ja/、jp/<機型>/）永久轉址。
     # jp/ 底下還有 jp.css、jp.js、data.json，所以舊中文頁逐一列出，不用萬用字元。
     from jp_pages import MODELS, slug as jp_slug
-    rules = ["/jp/ja /kaitori/ 301", "/jp/ja/* /kaitori/:splat 301", "/jp /kaitori/cht/ 301", "/jp/ /kaitori/cht/ 301"]
+    rules = ["/column /weekly/ 301", "/column/* /weekly/ 301", "/prices.html /prices/ 301", "/prices /prices/ 301", "/jp/ja /kaitori/ 301", "/jp/ja/* /kaitori/:splat 301", "/jp /kaitori/cht/ 301", "/jp/ /kaitori/cht/ 301"]
     for model in MODELS:
         s = jp_slug(model)
         rules += [f"/jp/{s} /kaitori/{s}/cht/ 301", f"/jp/{s}/ /kaitori/{s}/cht/ 301"]

@@ -348,8 +348,7 @@ def post_html(post, posts, root):
       <p class="hint"><time datetime="{post["published"]}">{short_date(post["published"])} 發表</time>{source}</p>
       {body}
     </article>
-    <section class="card back-issues"><h2>歷期{SECTION}</h2><ul>{others}</ul>
-      <p class="hint">另有每週日自動產生的 <a href="{root}column/">二手 iPhone 行情週報</a>（統計表與常見問題）。</p></section>
+    <section class="card back-issues"><h2>歷期{SECTION}</h2><ul>{others}</ul></section>
   </main>
 """ + FOOT.replace("{root}", root))
 

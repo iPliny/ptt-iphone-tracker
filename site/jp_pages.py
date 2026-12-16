@@ -248,7 +248,7 @@ def page_html(payload, model, lang, site_url, models=MODELS):
     other_lang = "zh" if lang == "ja" else "ja"
     up = "../../" if lang == "ja" else "../../../"
     root = up                                          # 網站根目錄
-    jp_root = up + "jp/"                               # jp/（jp.css 所在，兩個語言共用）
+    jp_root = "../" if lang == "ja" else "../../"      # kaitori/（jp.css 所在，兩個語言共用）
     home = "../" if lang == "ja" else "../../cht/"      # 同語言的日本買取主頁
     ld = json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": t["brand"], "item": site_url},
@@ -267,8 +267,6 @@ def page_html(payload, model, lang, site_url, models=MODELS):
     nxt = "" if lang == "ja" else "cht/"
     others = "".join(f'<li><a href="{'../' if lang == 'ja' else '../../'}{slug(m)}/{nxt}">{E(m)}</a></li>' for m in models if m != model)
     switch = "cht/" if lang == "ja" else "../"
-    hreflang = "".join(f'  <link rel="alternate" hreflang="{TEXT[l]["lang"]}" href="{E(model_url(site_url, l, model))}">\n'
-                       for l in ("zh", "ja"))
     robots = '  <meta name="robots" content="noindex,follow">\n' if lang == "zh" else ""
     return f"""<!doctype html>
 <html lang="{t['lang']}">
@@ -291,7 +289,7 @@ def page_html(payload, model, lang, site_url, models=MODELS):
   <title>{E(title)}</title>
 {robots}  <meta name="description" content="{E(description)}">
   <link rel="canonical" href="{E(url)}">
-{hreflang}{social_meta(title, description, url, site_url, locale='ja_JP' if lang == 'ja' else 'zh_TW')}
+{social_meta(title, description, url, site_url, locale='ja_JP' if lang == 'ja' else 'zh_TW')}
   <link rel="stylesheet" href="{root}style.css">
   <link rel="stylesheet" href="{jp_root}jp.css">
   <script defer src="{jp_root}jp.js"></script>
@@ -323,7 +321,7 @@ def render_jp_pages(out_dir, payload, site_url):
     """輸出 kaitori/<slug>/（日文，主版本）與 jp/<slug>/（中文，noindex），並把主頁的機型連結與預設比較表寫進 HTML。
 
     中文版在日文頁底下的 cht/（kaitori/<slug>/cht/、kaitori/cht/）。回傳要列入 sitemap 的網址（只有日文版）。
-    jp.css、jp.js、data.json 仍在 jp/，兩個語言共用。
+    jp.css、jp.js、data.json 在 kaitori/，兩個語言共用。
     """
     out = Path(out_dir)
     latest = payload.get("latest") or []

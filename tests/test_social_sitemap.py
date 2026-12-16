@@ -84,14 +84,14 @@ class SocialSitemapTest(unittest.TestCase):
                 'listings': [{'url': 'u', 'model': 'iPhone 15', 'post_time': '2026-10-01',
                               'last_checked': '2026-10-04'}],
                 'events': [{'url': 'u', 'time': '2026-10-05T20:00:00Z'}]}
-        xml = S.sitemap_xml(data, today=date(2099, 1, 1), column_urls=[S.SITE_URL + 'column/'])
+        xml = S.sitemap_xml(data, today=date(2099, 1, 1))
         urls = entries(xml)
         self.assertEqual(urls[S.SITE_URL], '2026-10-08')
         self.assertEqual(urls[S.SITE_URL + 'market/'], '2026-10-08')
         self.assertEqual(urls[S.SITE_URL + 'models/iphone-15'], '2026-10-06')
         self.assertIsNone(urls[S.SITE_URL + 'models/iphone-7'])
         self.assertIsNone(urls[S.SITE_URL + 'kaitori/'])
-        self.assertIsNone(urls[S.SITE_URL + 'prices'])
+        self.assertIsNone(urls[S.SITE_URL + 'prices/'])
         self.assertNotIn(S.SITE_URL + 'column/', urls)
         self.assertNotIn('2099', xml)
 
@@ -103,7 +103,7 @@ class SocialSitemapTest(unittest.TestCase):
             for raw, expected in (({'updated_at': '2025-01-03'}, '2025-01-03'), ({}, None)):
                 path.write_text(json.dumps(raw))
                 result = S.sitemap_lastmods({'model_totals': []}, str(self.data))
-                self.assertEqual(result.get(S.SITE_URL + 'prices'), expected)
+                self.assertEqual(result.get(S.SITE_URL + 'prices/'), expected)
 
     def test_all_built_pages_have_one_social_set_and_canonical_url(self):
         self.all_sections()
@@ -131,7 +131,7 @@ class SocialSitemapTest(unittest.TestCase):
                         else:
                             self.assertEqual(head.metas['og:url'], head.canonicals)
                 self.assertTrue((self.out / 'og.png').is_file())
-                self.assertTrue((self.out / 'column/2026-09-27/index.html').is_file())
+                self.assertFalse((self.out / 'column').exists())
                 self.assertTrue((self.out / 'weekly/2026-10-18/index.html').is_file())
                 self.assertTrue((self.out / 'kaitori/iphone-17-pro/index.html').is_file())
                 self.assertTrue((self.out / 'kaitori/iphone-17-pro/cht/index.html').is_file())
@@ -164,7 +164,6 @@ class SocialSitemapTest(unittest.TestCase):
         with unittest.mock.patch.object(model_pages, 'MODEL_INDEX_MIN_LISTED', 1):
             S.build(str(self.out), str(self.data))
         urls = entries((self.out / 'sitemap.xml').read_text())
-        self.assertEqual(urls[S.SITE_URL + 'column/2026-09-27/'], '2026-10-04')
         self.assertEqual(urls[S.SITE_URL + 'weekly/2026-10-18/'], '2026-10-19')
         self.assertEqual(urls[S.SITE_URL + 'weekly/'], '2026-10-19')
         self.assertEqual(urls[S.SITE_URL + 'models/iphone-15'], '2026-10-10')
