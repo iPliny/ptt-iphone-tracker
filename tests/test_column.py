@@ -151,6 +151,14 @@ class ColumnTest(unittest.TestCase):
         self.assertNotIn("成交價", html)
         self.assertNotIn("推估", html)
 
+    def test_weekly_statistics_go_before_the_closing_data_note(self):
+        import blog as B
+        merged = B.insert_before_note("<p>內文</p><small>資料說明。</small>", "<section>統計</section>")
+        self.assertEqual(merged, "<p>內文</p><section>統計</section><small>資料說明。</small>")
+        merged = B.insert_before_note("<p>內文</p><p><small>說明</small></p>", "<section>統計</section>")
+        self.assertEqual(merged, "<p>內文</p><section>統計</section><p><small>說明</small></p>")
+        self.assertEqual(B.insert_before_note("<p>沒有說明</p>", "<i>統計</i>"), "<p>沒有說明</p><i>統計</i>")
+
     def test_no_issues_no_column(self):
         out = os.path.join(self.dir, "out")
         S.build(out, self.dir)
