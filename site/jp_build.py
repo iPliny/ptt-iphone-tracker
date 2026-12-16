@@ -98,7 +98,7 @@ def buyback_sources(source):
 
 def build_jp(out_dir, data_dir):
     out, source = Path(out_dir), Path(data_dir) / "jp"
-    shutil.copytree(Path(__file__).parent / "jp", out / "jp", dirs_exist_ok=True)
+    shutil.copytree(Path(__file__).parent / "kaitori", out / "kaitori", dirs_exist_ok=True)
     sources = buyback_sources(source)
     payload = {
         "sell": public_sell_rows(read_rows(source / "sell" / "latest.csv")),
@@ -107,5 +107,5 @@ def build_jp(out_dir, data_dir):
         "runs": public_runs(sources["runs"]),
     }
     payload["generated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-    (out / "jp" / "data.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (out / "kaitori" / "data.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return payload

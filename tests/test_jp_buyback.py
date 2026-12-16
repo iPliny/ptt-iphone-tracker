@@ -258,7 +258,7 @@ class FetchAndBuildTests(unittest.TestCase):
                     for name in ("latest", "prices", "runs"):
                         (data/"jp"/f"{name}.csv").touch()
                 subprocess.run([sys.executable,str(ROOT/"site/build_site.py"),"--data",str(data),"--out",str(out)],check=True,capture_output=True)
-                payload=json.loads((out/"jp/data.json").read_text())
+                payload=json.loads((out/"kaitori/data.json").read_text())
                 self.assertEqual(payload["latest"], [])
                 self.assertEqual(payload["prices"], [])
                 self.assertIn("資料準備中", (out/"kaitori/cht/index.html").read_text())
@@ -266,7 +266,7 @@ class FetchAndBuildTests(unittest.TestCase):
                 self.assertNotIn("https://macshop.crawlsnek.com/kaitori/cht/",(out/"sitemap.xml").read_text())
                 ja=(out/"kaitori/index.html").read_text()
                 self.assertIn('<html lang="ja">', ja)
-                self.assertIn('data-base="../jp/"', ja)
+                self.assertIn('data-base=""', ja)
                 self.assertIn("G-G3GH12TQSZ", ja)
                 self.assertIn("https://macshop.crawlsnek.com/kaitori/",(out/"sitemap.xml").read_text())
 
@@ -281,7 +281,7 @@ class FetchAndBuildTests(unittest.TestCase):
             after=build_site.build_data(data, now=jp.datetime(2026,10,7))
             self.assertEqual(before,after)
             build_site.build(root/"out",data)
-            payload=json.loads((root/"out/jp/data.json").read_text())
+            payload=json.loads((root/"out/kaitori/data.json").read_text())
             self.assertEqual(len(payload["latest"]),30)
             self.assertIsInstance(payload["latest"][0]["price_jpy"],int)
             for name in ("latest", "prices", "runs"):

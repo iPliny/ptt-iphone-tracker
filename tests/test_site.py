@@ -222,7 +222,7 @@ class BuildSiteTest(unittest.TestCase):
                 S.build(out, self.dir)
                 self.assertEqual((out / "robots.txt").read_text(),
                                  f"User-agent: *\nAllow: /\nSitemap: {base}sitemap.xml\n")
-                for name, suffix in (("index.html", ""), ("prices.html", "prices"),
+                for name, suffix in (("index.html", ""), ("prices/index.html", "prices/"),
                                      ("kaitori/cht/index.html", "kaitori/cht/"), ("kaitori/index.html", "kaitori/")):
                     html = (out / name).read_text()
                     links = HeadLinks(html).links
@@ -257,7 +257,7 @@ class BuildSiteTest(unittest.TestCase):
         root = ElementTree.fromstring(S.sitemap_xml(data, today=date(2026, 10, 4)))
         ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         locs = [e.text for e in root.findall("s:url/s:loc", ns)]
-        self.assertEqual(locs, [S.SITE_URL, S.SITE_URL + "market/", S.SITE_URL + "about/", S.SITE_URL + "prices", S.SITE_URL + "kaitori/", S.SITE_URL + "models/iphone-15-pro",
+        self.assertEqual(locs, [S.SITE_URL, S.SITE_URL + "market/", S.SITE_URL + "about/", S.SITE_URL + "prices/", S.SITE_URL + "kaitori/", S.SITE_URL + "models/iphone-15-pro",
                                 S.SITE_URL + "models/iphone-16e"])
         self.assertFalse(any("?" in url for url in locs if url.startswith(S.SITE_URL + "models/")))
         self.assertEqual(root.findall("s:url/s:lastmod", ns), [])  # 沒有內容日期，不回填建置日。

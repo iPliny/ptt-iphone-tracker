@@ -384,6 +384,45 @@ def issue_url(issue):
     return f"{S.SITE_URL}column/{issue['week_start']}/"
 
 
+def price_table(issue, model_link):
+    rows = "".join(
+        f'<tr><th scope="row"><a href="{E(model_link(g["model"]))}">{E(g["model"])}</a> {E(g["storage"])}</th>'
+        f'<td class="num">{g["listed"]}</td><td class="num">{money(g["median_price"])}</td>'
+        f'<td class="num">{money(g["min_price"])}～{money(g["max_price"])}</td><td class="num">{g["sold"]}</td></tr>'
+        for g in issue["groups"])
+    return ('<div class="scroll"><table><caption>本週二手 iPhone 刊登價（不含全新未拆）</caption>'
+            '<thead><tr><th scope="col">型號／容量</th><th scope="col" class="num">刊登</th>'
+            '<th scope="col" class="num">刊登價中位數</th><th scope="col" class="num">價格區間</th>'
+            f'<th scope="col" class="num">本週售出</th></tr></thead><tbody>{rows}</tbody></table></div>')
+
+
+def issue_for_weekly(issues, weekly_id):
+    """週報出刊日（週日）對應的統計：出刊日前一週（週日～週六）那一期，即 week_start ＝ 出刊日 − 7 天。"""
+    try:
+        want = (date.fromisoformat(weekly_id) - timedelta(days=7)).isoformat()
+    except ValueError:
+        return None
+    return next((i for i in issues if i["week_start"] == want), None)
+
+
+def weekly_section(issue, root):
+    """併入週報頁的統計區塊（原 /column/ 該期的重點、各段與表格、常見問題）；回傳 (HTML, FAQ 清單)。"""
+    from model_pages import model_url_path
+    a = article(issue)
+    model_link = lambda m: root + model_url_path(m)  # noqa: E731
+    out = [f'<section id="weekly-data"><h2>{E(week_label(issue))} 的統計數據</h2>',
+           f'<ul>{"".join(f"<li>{E(x)}</li>" for x in a["points"])}</ul>']
+    for sec in a["sections"]:
+        out.append(f'<h3>{E(sec["h"])}</h3>')
+        out += [f"<p>{E(p)}</p>" for p in sec["body"]]
+        if sec.get("table"):
+            out.append(price_table(issue, model_link))
+    out.append("<h3>常見問題</h3><dl class=\"faq\">" + "".join(
+        f"<dt>Q. {E(f['q'])}</dt><dd>A. {E(f['a'])}</dd>" for f in a["faq"]) + "</dl>")
+    out.append(f'<p class="hint"><a href="{root}market/#faq">算法說明</a></p></section>')
+    return "".join(out), a["faq"]
+
+
 def page_html(issue, issues, root):
     """一期的完整頁面。root 是回到網站根目錄的相對路徑（'../' 或 '../../'）。"""
     a = article(issue)
@@ -458,15 +497,7 @@ def page_html(issue, issues, root):
         out.append(f'      <section id="{sec["id"]}">\n        <h2>{E(sec["h"])}</h2>\n')
         out += [f"        <p>{E(p)}</p>\n" for p in sec["body"]]
         if sec.get("table"):
-            rows = "".join(
-                f'<tr><th scope="row"><a href="{E(model_link(g["model"]))}">{E(g["model"])}</a> {E(g["storage"])}</th>'
-                f'<td class="num">{g["listed"]}</td><td class="num">{money(g["median_price"])}</td>'
-                f'<td class="num">{money(g["min_price"])}～{money(g["max_price"])}</td><td class="num">{g["sold"]}</td></tr>'
-                for g in issue["groups"])
-            out.append('        <div class="scroll"><table><caption>本週二手 iPhone 刊登價（不含全新未拆）</caption>'
-                       '<thead><tr><th scope="col">型號／容量</th><th scope="col" class="num">刊登</th>'
-                       '<th scope="col" class="num">刊登價中位數</th><th scope="col" class="num">價格區間</th>'
-                       f'<th scope="col" class="num">本週售出</th></tr></thead><tbody>{rows}</tbody></table></div>\n')
+            out.append("        " + price_table(issue, model_link) + "\n")
         out.append("      </section>\n")
     faq = "".join(f"<dt>Q. {E(f['q'])}</dt><dd>A. {E(f['a'])}</dd>" for f in a["faq"])
     out.append(f"""      <section id="faq">

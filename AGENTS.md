@@ -20,7 +20,7 @@
 - `legacy/`：v1 程式，只供參考，不要修改
 - 2026-10-18：新增 `data/extract_retry.csv`（`source_url,first_failed,last_failed,attempts,last_error`，以 source_url 為鍵，整檔覆寫）。萃取暫時失敗的新文章每輪獨立加入佇列，不受 `--days` 限制；成功萃取（單支、多品項或略過）、404 後移除，首次失敗滿 `RETRY_DAYS`（14）天改記 `listings.csv` 的「略過」後移除。不改 `listings.csv` 欄位；此檔由排程產生，程式 PR 不帶資料檔。
 - 2026-10-18：tracker 在 Actions 完成存檔與彙整後，把健康結果寫到 `$RUNNER_TEMP/track-health.txt` 與 `$GITHUB_STEP_SUMMARY`；workflow 完成異常價報表、資料 commit／部署觸發後才檢查。看板首頁失敗、有佇列卻沒有 200／404、Claude 帳號／權限／金鑰／額度錯誤，或一般錯誤超過 `HEALTH_ERROR_LIMIT`（10）時讓 job 失敗。`--report-only`、`--migrate` 不產生結果，本機不因此回傳非 0。
-- 每週專欄「二手 iPhone 行情週報」（2026-10-04）：`site/column.py` 為上一個完整週（週日～週六，台灣時間）算統計，存成 `data/column/<週日日期>.json`，每期只產生一次，之後資料變動不改舊期數字；`.github/workflows/column.yml` 每週日 UTC 12:00（日本 21:00／台灣 20:00）執行並觸發部署。內文 1000 字以內（`MAX_CHARS`，POYU 2026-10-04 指定），建置時由 `article()` 依統計套範本產生，改範本會一起改到舊期文字。頁面是靜態 HTML：`column/` 顯示最新一期全文（canonical 指向該期），`column/<週日日期>/` 為各期固定網址，都列入 sitemap.xml，`<head>` 要保留 GA 官方碼。
+- 2026-12-16 POYU：`/column/` 頁面全部停止輸出（舊期不在 Google 收錄、觸及差），`column/*` 一律 301 到 `weekly/`，之後只出週報。`site/column.py` 與 `column.yml` 仍每週日產生 `data/column/<週日日期>.json` 統計快照（週報寫稿的主數字來源，見 `docs/weekly-writing.md`），但建置不再輸出頁面、sitemap 不再列入。週報頁（`weekly/<出刊日>/`，含已下架的 Blogger 存檔）的文末併入前一週（出刊日 − 7 天為 `week_start`）的統計區塊：重點、各段與表格、常見問題（`column.weekly_section`、`blog.post_html`），本站原創週報另加 FAQPage 結構化資料。以下是停用前的歷史說明：每週專欄「二手 iPhone 行情週報」（2026-10-04）：`site/column.py` 為上一個完整週（週日～週六，台灣時間）算統計，存成 `data/column/<週日日期>.json`，每期只產生一次，之後資料變動不改舊期數字；`.github/workflows/column.yml` 每週日 UTC 12:00（日本 21:00／台灣 20:00）執行並觸發部署。內文 1000 字以內（`MAX_CHARS`，POYU 2026-10-04 指定），建置時由 `article()` 依統計套範本產生，改範本會一起改到舊期文字。頁面是靜態 HTML：`column/` 顯示最新一期全文（canonical 指向該期），`column/<週日日期>/` 為各期固定網址，都列入 sitemap.xml，`<head>` 要保留 GA 官方碼。
 
 ### 2026-10-05 機型頁的 Apple 原廠資訊
 - 機型頁顯示「Apple 原廠」區塊，資料是 `site/apple_prices.json`（人工查詢，`build_site.apple_prices` 轉成 `data.json` 的 `apple`）。POYU 指定：官網還在賣的放購買連結與現行官網價（`on_sale`，附 `checked_at`）；停售機型放停售前最後的官方建議售價（`discontinued`，附來源），不放上市價。
@@ -88,11 +88,11 @@
 - `data/jp/latest.csv` 整檔覆寫：`shop,model,storage,condition,carrier,color,price_jpy,since,last_checked,shop_updated,source_url`。只保留目前有價格的鍵；`since` 是目前價格第一次被觀測的時間、同價保留，`last_checked` 每次成功更新。價格是整數日圓；`color` 空白表示主價，mobile-mix 可收的精確色價另列。`condition` 為 `未開封`／`中古上限`；`carrier` 為 `SIMフリー`／`docomo`／`au`／`SoftBank`／`Rakuten`。
 - `data/jp/runs.csv` 只附加：`run_at,shop,status,rows,error`，每次每家一列；`status` 為 `ok`／`fetch_error`／`parse_error`，`rows` 是本次解析筆數（失敗時可能是已解析的部分），`error` 說明原因。任一頁抓取／解析失敗、0 筆、或筆數比上次減少至少一半，都保留該店舊價格；其他店照常。
 - 依序經 `fetch` 用 curl_cffi 抓取，所有請求含重試至少間隔 5 秒；イオシス同站至少 60 秒。每次失敗最多重試一次。pastec／駿河屋因擋雲端 IP 暫不做，不用代理或繞過驗證。
-- `site/jp_build.py` 只讀日本 CSV，供 `build_site.py` 增加獨立建置步驟；缺檔仍輸出資料準備中的頁面。`site/jp/` 第一階段只顯示未開封・SIMフリー，價格異常保守隱藏，原始 CSV 只保留在私人資料庫，不提供下載。台灣頁除頁首入口連結外不改行為。
+- `site/jp_build.py` 只讀日本 CSV，供 `build_site.py` 增加獨立建置步驟；缺檔仍輸出資料準備中的頁面。`site/kaitori/`（`jp.css`、`jp.js`）第一階段只顯示未開封・SIMフリー，價格異常保守隱藏，原始 CSV 只保留在私人資料庫，不提供下載。台灣頁除頁首入口連結外不改行為。
 - 驗收／回復方式見 `docs/jp-buyback-validation.md`；fixture 來源見 `tests/fixtures/jp/README.md`。離線測試使用暫存目錄，不連網、不寫專案資料。
 
 ### 2026-10-08 日本買取頁日文版
-- 2026-12-16 POYU 改版：日文版是主版本，網址 `kaitori/`（總覽，範本 `site/kaitori/index.html`）與 `kaitori/<slug>/`；中文版放在 `kaitori/cht/`、`kaitori/<slug>/cht/`（範本 `site/kaitori/cht/index.html`），`noindex,follow` 且不列入 sitemap。`jp.css`、`jp.js`、`data.json` 仍在 `jp/`，兩個語言共用（日文／中文頁用 `<body data-base>` 指到 `jp/`）。舊網址由建置時產生的 `_redirects` 301：`jp/ja/*`→`kaitori/*`、`jp/`→`kaitori/cht/`、`jp/<slug>/`→`kaitori/<slug>/cht/`（逐一列出，不能用萬用字元，否則會吃掉 `jp/jp.css`）。兩版共用 `site/jp/jp.js`，介面字串在 `I18N`（zh／ja），依 `<html lang>` 切換；兩頁互設 hreflang、頁首互相切換。改頁面文字時兩個 HTML 與 `I18N` 一起改。
+- 2026-12-16 POYU 改版：日文版是主版本，網址 `kaitori/`（總覽，範本 `site/kaitori/index.html`）與 `kaitori/<slug>/`；中文版放在 `kaitori/cht/`、`kaitori/<slug>/cht/`（範本 `site/kaitori/cht/index.html`），`noindex,follow` 且不列入 sitemap。`jp.css`、`jp.js`、`data.json` 放在 `kaitori/`，兩個語言共用（總覽頁用 `<body data-base>` 指到 `data.json`）；`site/jp/` 已不存在。舊網址由建置時產生的 `_redirects` 301：`jp/ja/*`→`kaitori/*`、`jp/`→`kaitori/cht/`、`jp/<slug>/`→`kaitori/<slug>/cht/`。日文與中文頁不設 hreflang（中文版 noindex，互指沒有作用），只留頁首切換連結。兩版共用 `site/jp/jp.js`，介面字串在 `I18N`（zh／ja），依 `<html lang>` 切換；頁首互相切換。改頁面文字時兩個 HTML 與 `I18N` 一起改。
 - 2026-10-09 POYU 要在比較表上方加「快報」（日文「速報」）：`jp.js` 的 `flash` 取 `runs.csv` 最後一次成功抓取的時間，從當次的未開封・SIMフリー主價改價中各挑漲最多、跌最多一筆（首次觀測、色價、異常價不算），全部在前端計算，`data.json` 不變。最新成功抓取沒有可計主價改價時，回溯最近 7 天內有改價的成功抓取，並標示最新與採用的兩個時間。最近變動預設顯示 10 筆，更多按鈕可展開全部或收起。
 
 - 2026-10-18 POYU 同意加「未開封／中古」切換：頁首按鈕切換整頁（快報、比較表、走勢、最近變動）用 `未開封` 或 `中古上限`，`jp.js` 的 `setCondition` 控制 `mainRow`／`publicRow`；中古網址為 `?c=used`。整份資料沒有該狀態的店（mobile-mix 只收未開封）在比較表顯示「不收中古」。說明文字中的狀態名用 `data-cond-label`，只在某狀態顯示的用 `data-cond-only`。電信版本仍不顯示。
@@ -109,7 +109,7 @@
 ### 2026-10-12 Blogger 週報轉貼
 - POYU 的「iPhone二手週報」由 ChatGPT 排程寫好、Email 投稿到 Blogger（https://tcssh.blogspot.com/）。`site/blog.py` 讀公開 feed（標籤「週報」＋「iPhone」、標題以「iPhone二手週報」開頭），每篇存成 `data/blog/<台灣時間發布日>.json`；Blogger 上改過就覆寫，feed 範圍內消失（轉草稿／刪除）就移除。`.github/workflows/blog.yml` 每天 UTC 12:30 執行並觸發部署；`--feed <檔案>` 可改讀 Blogger 匯出檔，不刪舊檔。
 - 網站 `weekly/`（列表）與 `weekly/<發布日>/`（全文轉貼）。各篇 canonical 指向 Blogger 原文，sitemap 只列 `weekly/`。內文只留 p、h2、strong、a 等排版標籤，指向本站（含舊 github.io）的連結改成站內相對路徑。
-- 和 `column/`（每週日自動產生的統計週報）是兩個系列，互相連結。
+- `column/` 已於 2026-12-16 停用並轉址到本頁系列。
 - 2026-10-12 POYU 決定週報改在本站原創發布（SEO 為主），由 Claude 每週日排程撰寫，規格見 `docs/weekly-writing.md`。`python site/blog.py --publish 草稿.json` 檢查後寫入 `data/weekly/<出刊日>.json`；這些文章 canonical 指向本站並列入 sitemap。同一天兩邊都有時以 `data/weekly/` 為準。拆分後發稿 PR 開在私人資料庫，只帶 `weekly/` 的那一個檔，POYU 看過稿並同意後才合併。
 
 ## 開發規則
@@ -148,7 +148,7 @@
 ### 2026-10-18 分享預覽與 sitemap 日期
 - 所有公開頁的分享標籤統一使用 `site/seo.py:social_meta`（靜態模板保留 `{{SITE_URL}}` 佔位符），共用 `site/og.png`（1200×630、100KB 以內）；中文 `zh_TW`、日文 `ja_JP`，Twitter 使用 `summary_large_image`。`og:url` 與 canonical 一致；舊 `model.html?m=` 由 `model.js` 同步設定兩者。GA 官方碼保留。
 - `sitemap_lastmods` 只採來源日期並轉台灣時間：首頁／market 為每日統計與最近回訪的最新日期；機型頁為該機型公開文章的發文、回訪與公開事件時間最大值（多品項也含公開品項的發文日）；prices 為 `official-prices.json:updated_at`；專欄為 `generated_at` 出刊日；週報為 `published`／`updated` 較晚者，列表取各篇最新值；日本頁為 `latest.csv:last_checked` 最新日期。無可靠日期就省略 lastmod，不用建置日或檔案 mtime。
-- sitemap 只列與該頁 canonical 相同的網址；`column/` 保留頁面但不列入，僅收各期。Blogger 轉貼各篇仍指向原文且不列入本站 sitemap；少量樣本的機型頁收錄規則不變。
+- sitemap 只列與該頁 canonical 相同的網址；`column/` 已停用。Blogger 轉貼各篇仍指向原文且不列入本站 sitemap；少量樣本的機型頁收錄規則不變。
 
 ### 2026-10-23 日本買取頁來源時間
 - 日本買取主頁的最近確認時間由 `jp_pages.checked_at` 在建置時寫入 HTML，JSON 讀取失敗仍保留快照與其時間。來源必須帶時區，顯示時轉日本時間；不以建置時鐘補未知值。

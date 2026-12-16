@@ -318,8 +318,14 @@ def short_date(iso):
     return f"{d.year}/{d.month}/{d.day}"
 
 
-def post_html(post, posts, root):
+def post_html(post, posts, root, issues=()):
     body = post["html"].replace("{{ROOT}}", root)
+    from column import issue_for_weekly, weekly_section
+    issue = issue_for_weekly(issues, post["id"])
+    faq = []
+    if issue:  # 2026-12-16 POYU：原 /column/ 的統計併入同一期週報
+        extra, faq = weekly_section(issue, root)
+        body += extra
     current = ' aria-current="page"'
     others = "".join(
         f'<li><a href="{root}weekly/{p["id"]}/"{current if p is post else ""}>{E(p["title"])}</a></li>'
@@ -331,7 +337,11 @@ def post_html(post, posts, root):
                 "datePublished": post["published"], "dateModified": post["published"], "mainEntityOfPage": post["url"],
                 "author": {"@type": "Organization", "name": BRAND, "url": S.SITE_URL},
                 "publisher": {"@type": "Organization", "name": BRAND, "url": S.SITE_URL}}
-        ld = '\n  <script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+        nodes = [data]
+        if faq:
+            nodes.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": f["q"], "acceptedAnswer": {"@type": "Answer", "text": f["a"]}} for f in faq]})
+        ld = "".join('\n  <script type="application/ld+json">' + json.dumps(n, ensure_ascii=False).replace("</", "<\\/") + "</script>" for n in nodes)
     else:
         source = ('・原刊於 Blogger，原文已下架' if archived_original(post) else
                   f'・轉貼自 <a href="{E(post["url"])}" rel="noopener">Blogger 原文</a>')
@@ -348,8 +358,7 @@ def post_html(post, posts, root):
       <p class="hint"><time datetime="{post["published"]}">{short_date(post["published"])} 發表</time>{source}</p>
       {body}
     </article>
-    <section class="card back-issues"><h2>歷期{SECTION}</h2><ul>{others}</ul>
-      <p class="hint">另有每週日自動產生的 <a href="{root}column/">二手 iPhone 行情週報</a>（統計表與常見問題）。</p></section>
+    <section class="card back-issues"><h2>歷期{SECTION}</h2><ul>{others}</ul></section>
   </main>
 """ + FOOT.replace("{root}", root))
 
@@ -379,11 +388,13 @@ def render_blog(out_dir, data_dir=S.DATA_DIR):
     posts = load_posts(os.path.join(data_dir, "blog"), os.path.join(data_dir, "weekly"))
     if not posts:
         return []
+    from column import load_issues
+    issues = load_issues(os.path.join(data_dir, "column"))
     base = os.path.join(out_dir, "weekly")
     for p in posts:
         os.makedirs(os.path.join(base, p["id"]), exist_ok=True)
         with open(os.path.join(base, p["id"], "index.html"), "w", encoding="utf-8") as f:
-            f.write(post_html(p, posts, "../../"))
+            f.write(post_html(p, posts, "../../", issues))
     with open(os.path.join(base, "index.html"), "w", encoding="utf-8") as f:
         f.write(index_html(posts, "../"))
     # 仍指向 Blogger 的轉貼不列入；本站原創與已下架原文的存檔列入。

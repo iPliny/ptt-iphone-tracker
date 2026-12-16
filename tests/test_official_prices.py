@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ('prices.html', 'prices.js', 'prices.css', 'official-prices.json')
+ASSETS = ('prices.js', 'prices.css', 'official-prices.json')
 
 
 class OfficialPriceTests(unittest.TestCase):
@@ -70,15 +70,15 @@ class OfficialPriceTests(unittest.TestCase):
         self.assertTrue(all(r['amount'] is None for r in self.rows if r['section'] == 'tw-launch' and r['model'] == 'iPhone（初代）'))
 
     def test_homepage_links_to_prices_and_page_returns_home(self):
-        self.assertIn('href="prices"', (ROOT / 'site/index.html').read_text(encoding='utf-8'))
-        html = (ROOT / 'site/prices.html').read_text(encoding='utf-8')
-        for text in ('href="./"', 'src="prices.js"', 'href="prices.css"', 'role="alert"', 'noscript'):
+        self.assertIn('href="prices/"', (ROOT / 'site/index.html').read_text(encoding='utf-8'))
+        html = (ROOT / 'site/prices/index.html').read_text(encoding='utf-8')
+        for text in ('href="../"', 'src="../prices.js"', 'href="../prices.css"', 'role="alert"', 'noscript'):
             self.assertIn(text, html)
         self.assertNotIn('docs.google.com', html)
         self.assertLess(html.index('gtag/js?id=G-G3GH12TQSZ'), html.index('<title>'))
         self.assertIn('PTT MacShop交易觀測', html)
         self.assertNotIn('PTT每日交易觀測', html)
-        self.assertIn('href="prices"', (ROOT / 'site/model.html').read_text(encoding='utf-8'))
+        self.assertIn('href="prices/"', (ROOT / 'site/model.html').read_text(encoding='utf-8'))
 
     def test_build_copies_assets_without_changing_market_schema(self):
         spec = importlib.util.spec_from_file_location('price_test_build', ROOT / 'site/build_site.py')
@@ -96,6 +96,8 @@ class OfficialPriceTests(unittest.TestCase):
                 if asset.endswith('.html'):
                     expected = expected.replace(b'{{SITE_URL}}', module.SITE_URL.encode())
                 self.assertEqual((out / asset).read_bytes(), expected)
+            self.assertEqual((out / 'prices/index.html').read_bytes(),
+                             (ROOT / 'site/prices/index.html').read_bytes().replace(b'{{SITE_URL}}', module.SITE_URL.encode()))
             self.assertEqual(result['counts']['total'], 0)
             self.assertNotIn('official_prices', result)
             self.assertEqual(json.loads((out / 'data.json').read_text(encoding='utf-8')), module.home_payload(result))

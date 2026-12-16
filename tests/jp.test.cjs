@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const jp=require('../site/jp/jp.js');
+const jp=require('../site/kaitori/jp.js');
 const at=day=>`2026-10-${String(day).padStart(2,'0')}T09:30:00+09:00`;
 const row=(shop,day,price,extra={})=>({shop,model:'iPhone 18 Pro',storage:'256GB',condition:'未開封',carrier:'SIMフリー',color:'',price_jpy:price,observed_at:at(day),since:at(day),source_url:'https://mobile-mix.jp/?category=7',...extra});
 

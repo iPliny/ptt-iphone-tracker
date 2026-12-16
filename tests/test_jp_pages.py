@@ -110,8 +110,7 @@ class JpPagesTest(unittest.TestCase):
         for lang, path in (("zh", "kaitori/iphone-17-pro/cht/"), ("ja", "kaitori/iphone-17-pro/")):
             html = P.page_html({"latest": latest}, "iPhone 17 Pro", lang, SITE)
             self.assertIn(f'<link rel="canonical" href="{SITE}{path}">', html)
-            self.assertIn(f'hreflang="zh-Hant-TW" href="{SITE}kaitori/iphone-17-pro/cht/"', html)
-            self.assertIn(f'hreflang="ja" href="{SITE}kaitori/iphone-17-pro/"', html)
+            self.assertNotIn('rel="alternate"', html)  # 中文版 noindex，不設 hreflang
             self.assertIn("2026年10月", html)
             self.assertIn("G-G3GH12TQSZ", html)
             home, others = ("../", "../iphone-air/") if lang == "ja" else ("../../cht/", "../../iphone-air/cht/")
