@@ -318,6 +318,23 @@ def short_date(iso):
     return f"{d.year}/{d.month}/{d.day}"
 
 
+def insert_before_note(body, extra):
+    """統計區塊放在文末資料說明之前，資料說明仍在全文最後。
+
+    資料說明是最後一個 <small>…</small>（可包在 <p> 裡），或最後一段以「資料說明」開頭的 <p>；找不到就接在最後。"""
+    trimmed = body.rstrip()
+    core = trimmed[:-len("</p>")] if trimmed.endswith("</small></p>") else trimmed
+    start = core.rfind("<small>")
+    if start != -1 and core.endswith("</small>") and "</small>" not in core[start:-len("</small>")]:
+        if core[:start].rstrip().endswith("<p>"):
+            start = core[:start].rstrip().rfind("<p>")
+        return trimmed[:start] + extra + trimmed[start:]
+    start = trimmed.rfind("<p>資料說明")
+    if start != -1 and "<p>" not in trimmed[start + 3:]:
+        return trimmed[:start] + extra + trimmed[start:]
+    return body + extra
+
+
 def post_html(post, posts, root, issues=()):
     body = post["html"].replace("{{ROOT}}", root)
     from column import issue_for_weekly, weekly_section
@@ -325,7 +342,7 @@ def post_html(post, posts, root, issues=()):
     faq = []
     if issue:  # 2026-12-16 POYU：原 /column/ 的統計併入同一期週報
         extra, faq = weekly_section(issue, root)
-        body += extra
+        body = insert_before_note(body, extra)
     current = ' aria-current="page"'
     others = "".join(
         f'<li><a href="{root}weekly/{p["id"]}/"{current if p is post else ""}>{E(p["title"])}</a></li>'
