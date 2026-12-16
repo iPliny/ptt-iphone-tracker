@@ -675,10 +675,28 @@ def sells_other_product(title, body):
     return False
 
 
-def is_accessory_post(title, storage):
-    """標題提到殼、保護貼等配件，又找不到容量 → 賣的是配件（標題的型號只是適用機型）。"""
+MIN_PHONE_PRICE = 3000  # 抓不到容量又低於這個價，一定不是整支 iPhone（多半是配件）
+_ACCESSORY_MODEL_RE = re.compile(r"殼|保護套|保護貼|玻璃貼|鏡頭貼|充電器|充電線|傳輸線|豆腐頭|耳機|錶帶|卡夾|支架|包膜")
+_ACCESSORY_GIVEN_RE = re.compile(r"[送附含贈配]\s*(?:一個|1個|有)?\s*$")
+
+
+def _accessory_in_model_line(model_line):
+    """型號欄寫的是配件（「iPhone18Pro科技織紋保護殼」）；「送殼」「附殼」是手機附贈，不算。"""
+    for m in _ACCESSORY_MODEL_RE.finditer(model_line or ""):
+        if not _ACCESSORY_GIVEN_RE.search((model_line or "")[:m.start()]):
+            return True
+    return False
+
+
+def is_accessory_post(title, storage, model_line="", price=None):
+    """賣的是配件（標題的型號只是適用機型）。抓不到容量，而且符合其一：
+    標題提到殼、保護貼等配件；型號欄寫的是配件；售價低於 MIN_PHONE_PRICE。"""
+    if storage not in ("", "未知", None):
+        return False
     bare = re.sub(r"^\[[^\]]*\]\s*", "", title or "")
-    return bool(_ACCESSORY_RE.search(bare)) and storage in ("", "未知", None)
+    if _ACCESSORY_RE.search(bare) or _accessory_in_model_line(model_line):
+        return True
+    return bool(price) and price < MIN_PHONE_PRICE
 
 
 _TITLE_CAPACITY_RE = re.compile(r"(?<![\d.])(32|64|128|256|512|1|2)\s*(?:gb|tb|g|t)(?![a-z])", re.I)
@@ -710,7 +728,7 @@ def misparsed_reason(row):
     model = row.get("model") or ""
     if model and not _CANONICAL_MODEL_RE.fullmatch(model):
         return f"不存在的型號 {model}"
-    if is_accessory_post(row.get("title"), row.get("storage")):
+    if is_accessory_post(row.get("title"), row.get("storage"), price=to_int(row.get("price"))):
         return "配件"
     if model and multi_phone_title(row.get("title")):
         return "一篇多支"
@@ -720,7 +738,7 @@ def misparsed_reason(row):
 def not_single_iphone(art):
     """新規則明確判定不是單支 iPhone：配件文，或一篇賣多支。只是抓不到售價之類的不算。"""
     raw = rule_extract(art["title"], art["body"])
-    return (is_accessory_post(art["title"], raw["storage"]) or multi_phone_title(art["title"])
+    return (is_accessory_post(art["title"], raw["storage"], price=raw.get("price")) or multi_phone_title(art["title"])
             or sells_other_product(art["title"], art["body"]) or bool(extract_items(art["title"], art["body"])))
 
 
@@ -842,7 +860,8 @@ def rule_extract(title, body):
         if _CANONICAL_MODEL_RE.fullmatch(refined) and refined.startswith(model + " "):
             model = refined
     storage = parse_storage(spec, model_text, bare_title)
-    if multi or len(iphone_blocks) > 1 or is_accessory_post(title, storage) or (
+    price = parse_price(price_text) if price_text else None
+    if multi or len(iphone_blocks) > 1 or is_accessory_post(title, storage, model_line, price) or (
             not iphone_blocks and sells_other_product(title, body)):
         # 分段賣兩支以上 iPhone 或賣的是配件，同樣略過
         model = None
