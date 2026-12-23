@@ -2,6 +2,7 @@
 import math
 import re
 import shutil
+from datetime import date, timedelta
 from html import escape
 from urllib.parse import urlsplit
 
@@ -180,11 +181,11 @@ def answer_text(data, model, stats):
     rows = sorted((x for x in trends.get("series", [])
                    if x["model"] == model and not x["brand_new"] and x["storage"]
                    and x["values"] and x["values"][-1] is not None), key=lambda x: storage_key(x["storage"]))
-    days = data.get("days") or []
-    if not rows or not days:
+    if not rows:
         return ""
-    year, month, day = days[-1]["date"].split("-")
-    text = (f"{int(year)} 年 {int(month)} 月 {int(day)} 日，{model} 在 PTT MacShop 的二手行情是 "
+    # 日期跟著行情序列走；data["days"] 只到最後一次有事件的那天，可能比較早。
+    day = date.fromisoformat(trends["start"]) + timedelta(days=len(rows[0]["values"]) - 1)
+    text = (f"{day.year} 年 {day.month} 月 {day.day} 日，{model} 在 PTT MacShop 的二手行情是 "
             + "、".join(f'{x["storage"]} {money(x["values"][-1])}' for x in rows) + "。")
     listed = {r["storage"]: r.get("listed", 0) for r in data["models"] if r["model"] == model}
     main = max(rows, key=lambda x: listed.get(x["storage"], 0))

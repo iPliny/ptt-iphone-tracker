@@ -50,9 +50,9 @@ class ModelHtmlTest(unittest.TestCase):
 
     def test_answer_states_latest_used_prices(self):
         self.assertNotIn("model-answer", self.render())  # 沒有行情資料就不放
-        self.data["days"] = [dict(date="2026-10-16")]
+        self.data["days"] = [dict(date="2026-10-13")]  # 最後一次事件較早，日期仍以行情序列為準
         flat = [41000] * 30
-        self.data["trends"] = dict(series=[
+        self.data["trends"] = dict(start="2026-09-16", series=[
             dict(model=self.model, storage="512GB", brand_new=False, values=[None] * 30 + [48500]),
             dict(model=self.model, storage="256GB", brand_new=False, values=[42000] + flat),
             dict(model=self.model, storage="256GB", brand_new=True, values=[45000] + flat),
