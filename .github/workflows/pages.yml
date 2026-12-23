@@ -43,6 +43,8 @@ jobs:
           assert not list(Path('_site').rglob('*.csv')), '公開產物不得包含原始 CSV'
           assert not Path('_site/data').exists(), '公開產物不得包含原始資料目錄'
           PY
+      - name: 找出內容有變的網址（IndexNow）
+        run: python site/indexnow.py diff --site _site --urls "$RUNNER_TEMP/indexnow-urls.txt"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -52,3 +54,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy _site --project-name ptt-iphone-tracker --branch main
+      - name: 通知 Bing 等搜尋引擎（IndexNow）
+        continue-on-error: true
+        run: python site/indexnow.py submit --urls "$RUNNER_TEMP/indexnow-urls.txt"

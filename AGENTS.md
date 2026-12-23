@@ -200,3 +200,7 @@
 - 私人資料檔 `data/multi_llm_cache.json` 的第一層鍵為文章 URL，第二層鍵為完整本文的 `body_hash`，值為已驗證的品項陣列（model、storage、price、battery_health、is_brand_new）。成功的空陣列也保存。既有文章重試遇到 HTTP 400／404 時，該版本另存 `{"http_status": 400}` 或 `{"http_status": 404}`，後續回訪同版本文直接用規則。局部損毀只重建該篇或該版本。
 - 模型預設 `gpt-6.2-sol`，可用 `OPENAI_MODEL` 覆寫。每輪最多 `OPENAI_MAX_CALLS` 次（預設 20，含失敗），請求間隔至少 7 秒，標題最多 200 字、去簽名本文最多 10,000 UTF-8 位元組、輸出最多 3,000 tokens。
 - 無金鑰及一般 HTTP 拒絕沿用規則；401／403／429 會停止該輪後續 API 請求。429、逾時、5xx、回應格式錯誤與呼叫次數用盡均留待既有重試佇列處理，沿用 14 天期限。既有刊登拆單待重試期間保留原價、狀態與本文 hash。錯誤欄只留 HTTP 狀態碼，無狀態碼時留空。
+
+### 2026-12-24 IndexNow 通知 Bing
+- POYU：Google 流量回來前，主要做 Bing 與 ChatGPT 的流量。`pages.yml` 每次部署前跑 `site/indexnow.py diff`，比對線上 `indexnow-state.json`（sitemap 各頁的內容雜湊），部署後用 `submit` 把有變的網址送到 IndexNow。檢查時間（`YYYY-MM-DD HH:MM`）不算內容變動；讀不到線上狀態時不送，通知失敗不影響部署。
+- 金鑰檔 `<KEY>.txt` 依規格必須公開，不是機密；換金鑰只改 `indexnow.py` 的 `KEY`。
