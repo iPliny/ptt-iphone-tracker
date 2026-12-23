@@ -159,6 +159,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .col-article .toc { background: var(--chip); border-radius: 10px; padding: 6px 16px 10px; margin: 16px 0; }
 .col-article .toc-title { font-weight: 650; margin: 4px 0; }
 .col-article table { font-size: 14px; margin-top: 8px; }
+.blog-post thead th, .blog-post tbody td:first-child { white-space: normal; }
 .col-article caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 4px; }
 .col-article th { cursor: default; }
 .col-article tbody th { color: var(--ink); font-weight: 600; font-size: 14px; }

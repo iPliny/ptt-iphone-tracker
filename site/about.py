@@ -51,7 +51,7 @@ SECTIONS = [
     ("more", "相關頁面", [
         "<p><a href=\"../market/\">二手 iPhone 行情總覽</a>列出降價、最便宜與賣得最快的排行，"
         "<a href=\"../market/#faq\">常見問題</a>有簡短答案；"
-        "<a href=\"../weekly/\">iPhone 二手週報</a>每週整理一次市場變化。</p>",
+        "<a href=\"../weekly/\">iPhone 二手週報與月報</a>整理市場變化。</p>",
         "<p>本站由 iPliny 維護，原始資料不公開下載，網站只呈現整理後的統計。</p>",
     ]),
 ]
