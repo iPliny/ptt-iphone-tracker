@@ -204,3 +204,6 @@
 ### 2026-12-24 IndexNow 通知 Bing
 - POYU：Google 流量回來前，主要做 Bing 與 ChatGPT 的流量。`pages.yml` 每次部署前跑 `site/indexnow.py diff`，比對線上 `indexnow-state.json`（sitemap 各頁的內容雜湊），部署後用 `submit` 把有變的網址送到 IndexNow。檢查時間（`YYYY-MM-DD HH:MM`）不算內容變動；讀不到線上狀態時不送，通知失敗不影響部署。
 - 金鑰檔 `<KEY>.txt` 依規格必須公開，不是機密；換金鑰只改 `indexnow.py` 的 `KEY`。
+
+### 2026-12-24 機型頁開頭的當日行情
+- `model_pages.answer_text` 在標題下放一段當日行情（各容量二手價、刊登最多的容量近 30 天漲跌、已售數字），全部由當天資料組成，也當作 meta description（iPhone Duo 沿用原本的摘要）。只用最後一天有行情的二手容量，沒有就不放。標題與網址不變。
