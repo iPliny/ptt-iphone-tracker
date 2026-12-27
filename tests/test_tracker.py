@@ -1330,3 +1330,15 @@ class SaleSignalTest(unittest.TestCase):
                      "[售價] 15000 售出，恕不退換", "[售價] 15000 售出（不退換）",
                      "[售價]\n白色 27,500 台北面交自取為主 (已售出)\n黑色 29,000"]:
             self.assertEqual(T.detect_status("[販售] iPhone", body), T.STATUS_ACTIVE, body)
+
+    def test_short_model_price_lines_are_separate_phones(self):
+        # 逐行列價且省略「iPhone」：只有一支標已售，不算整篇售出
+        for sold, unsold in (("16 Pro Max: 30000NTD（已售出）", "15 Pro Max: 20000NTD（台灣公司貨）"),
+                             ("17 Pro 256G 銀 28,000 (已售出，謝謝大家)", "13 mini 128G 8,000"),
+                             ("Duo 512G 黑色 台灣公司貨 70000 (已售出)", "SE3 5000")):
+            for lines in ([sold, unsold], [unsold, sold]):
+                body = "[售價]\n" + "\n".join(lines)
+                self.assertFalse(T.field_sold(body), body)
+            self.assertTrue(T.field_sold("[售價]\n" + sold + "\n" + unsold + " (已售出)"), unsold)
+        for note in ("12/20 前可面交", "15 分鐘內回覆", "11 月購入 原價 36900", "7-11 店到店 60"):
+            self.assertTrue(T.field_sold("[售價] 25000 台北捷運站面交自取 (已售出)\n" + note), note)

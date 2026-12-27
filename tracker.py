@@ -414,7 +414,10 @@ _FIELD_SOLD = re.compile(
 _SALE_FIELDS = {"型號", "物品型號", "品名", "規格", "容量", "售價", "交易價格", "價格", "顏色"}
 _ITEM_SEPARATOR = re.compile(
     r"\s*[/／、]\s*(?=\$?\s*(?:\d[\d,]{3,}|\d+\s*[gt]|iphone|\d{2}\s*pro|[黑白藍紅綠金銀灰紫粉橘原]))", re.I)
-_ITEM_LINE = re.compile(r"iphone|^(?:(?!原價)[黑白藍紅綠金銀灰紫粉橘原]\S*|\d+\s*[gt]b?)\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\d+[.、)]|^[黑白藍紅綠金銀灰紫粉橘原].*[:：]", re.I)
+# 省略「iPhone」的列價行：「15 Pro Max: 20000NTD」「SE3 5000」「Air：25000」
+_SHORT_MODEL_LINE = (r"^(?!.*原價|\d+\s*(?:月|日|號|天|分))(?:i\s*)?(?:(?:1[1-9]|[6-9])(?!\d)\s*(?:pro\s*max|promax|pro|plus|mini|pm|e|s)?|se\s*\d?|xs\s*max|xs|xr|air|duo)"
+                     r"(?![a-z\d.%/])[^\n]{0,20}?(?:[:：$]|\s)\s*(?:NT\s*)?\$?\s*\d(?:\d{3,4}|\d?,\d{3})(?!\d)")
+_ITEM_LINE = re.compile(_SHORT_MODEL_LINE + r"|iphone|^(?:(?!原價)[黑白藍紅綠金銀灰紫粉橘原]\S*|\d+\s*[gt]b?)\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\d+[.、)]|^[黑白藍紅綠金銀灰紫粉橘原].*[:：]", re.I)
 
 
 def field_sold(clean):
