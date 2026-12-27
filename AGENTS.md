@@ -118,6 +118,9 @@
 - `column/` 已於 2026-12-16 停用並轉址到本頁系列。
 - 2026-10-12 POYU 決定週報改在本站原創發布（SEO 為主），由 Claude 每週日排程撰寫，規格見 `docs/weekly-writing.md`。`python site/blog.py --publish 草稿.json` 檢查後寫入 `data/weekly/<出刊日>.json`；這些文章 canonical 指向本站並列入 sitemap。同一天兩邊都有時以 `data/weekly/` 為準。拆分後發稿 PR 開在私人資料庫，只帶 `weekly/` 的那一個檔，POYU 看過稿並同意後才合併。
 
+### 2026-12-27 價格分布圖的起始日
+- 價格分布圖從 `model.js` 的 `CHART_START`（2026-09-24）畫起，更早匯入的零星舊文不畫，統計仍納入（POYU 2026-12-27 指出單一舊點把圖拉長）。
+
 ## 開發規則
 - 修改後必須跑 `python -m unittest`，測試不需網路也不需 Ollama（`fetch`、`llm_extract` 皆被替換成假的）。
 - 改動售出判斷（`detect_status`）或規則萃取（`rule_extract`、`is_brand_new`）時，把觸發問題的實際文章本文精簡後加進 `tests/test_tracker.py` 當回歸測試。
