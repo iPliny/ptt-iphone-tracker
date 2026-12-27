@@ -329,8 +329,13 @@
   }
 
   // ---------- 價格散布圖 ----------
+  const CHART_START = "2026-09-24"; // 固定排程開始收文的第一天
+
   function renderChart() {
-    const pts = selected().filter((r) => r.price && /^\d{4}-\d{2}-\d{2}/.test(r.post_time));
+    const priced = selected().filter((r) => r.price && /^\d{4}-\d{2}-\d{2}/.test(r.post_time));
+    // 開始追蹤前匯入的零星舊文會把橫軸拉長好幾個月，只要有較新的文章就不畫；統計仍納入。
+    const recent = priced.filter((r) => r.post_time.slice(0, 10) >= CHART_START);
+    const pts = recent.length ? recent : priced;
     if (!pts.length) { $("#chart").innerHTML = '<p class="empty">沒有可畫的標價</p>'; return; }
     const W = 900, H = 240, L = 64, R = 16, T = 12, B = 26;
     const t = (r) => Date.parse(r.post_time.slice(0, 10) + "T00:00:00Z") + Number(r.post_time.slice(11, 13) || 0) * 3600e3;

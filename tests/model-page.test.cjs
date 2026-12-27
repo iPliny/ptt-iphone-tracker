@@ -18,6 +18,20 @@ function dataset() {
     events: [], apple: {}, colors: [], last_checked: '2026-10-16 00:23:20' };
 }
 
+test('價格分布圖不畫開始追蹤前的舊文，只有舊文時仍畫', async () => {
+  const data = dataset();
+  data.listings.push({ ...data.listings[0], price: 31000, status: '已售出', url: 'https://www.ptt.cc/item/old', post_time: '2026-03-26 18:16:25' });
+  const count = (p) => p.element('#chart').innerHTML.split('<circle').length - 1;
+  assert.equal(count(await page({ data })), 24);
+  for (const [day, shown] of [['2026-09-23', 24], ['2026-09-24', 25]]) {
+    data.listings.at(-1).post_time = day + ' 23:59:59';
+    assert.equal(count(await page({ data })), shown);
+  }
+  data.listings.at(-1).post_time = '2026-03-26 18:16:25';
+  data.listings = data.listings.slice(-1);
+  assert.equal(count(await page({ data })), 1);
+});
+
 async function page({ staticPage = true, search = '', data = dataset(), fail = false, saved = new Map(), robots } = {}) {
   const elements = new Map();
   const head = [];
