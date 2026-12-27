@@ -9,7 +9,7 @@
 - `tracker.py`：唯一的主程式，四個階段依序執行
   1. `scan_board`：往回翻看板頁，收集 `--days` 天內標題含 `[販售]` 與 iPhone 的文章
   2. `process_article`：新文章或本文被編輯時萃取欄位；預設 `rule_extract`（依發文範本的規則），`--extractor ollama` 才走本機 LLM
-  3. 同一個 `process_article` 也負責回訪：`detect_status` 只用關鍵字判斷 在售／交易中／已售出，404 記為已刪除
+  3. 同一個 `process_article` 也負責回訪：依標題、本文與原 PO 售出推文判斷 在售／交易中／已售出，404 記為已刪除
   4. `build_summary`：輸出 `data/market_summary.csv`
 - `data/listings.csv`：以 `source_url` 為主鍵，一篇一列；`events.csv` 只附加不改寫
 - `.github/workflows/track.yml`：每 6 小時在 GitHub Actions 執行，把 `data/` checkout 的變動 commit 回私人資料庫 main 後觸發 `pages.yml` 重新部署網站；`ci.yml` 跑測試
@@ -51,6 +51,12 @@
 - 文章本身在 `listings.csv` 仍是「略過」；拆出的 iPhone 寫在新檔 `data/multi_items.csv`（`extract_items`，欄位 `source_url,item_no,post_time,title,model,storage,全新未拆封機,battery_health,price,first_seen`，以 source_url＋item_no 為鍵，整檔覆寫）。只在第一次解析或 `--reparse` 時更新，之後改價不追蹤。
 - 支援編號清單（1. 2.／1、）、一行一支且售價逐行對應、售價用 / 分隔、每支各貼一段範本；售價只看該項第一行，非 iPhone 品項與找不到單獨售價的品項略過。
 - `market_summary.csv` 最後一欄新增 `多品項刊登數`；`刊登數`、價格欄含這些 iPhone，`售出率` 只用單支刊登計算（全部是多品項時為空白）。網站的型號統計（`models`、`model_totals`）多一個 `multi` 欄並納入價格；文章列表、每日統計、事件與週報不含它們。
+
+### 2026-12-27 原 PO 推文與本文售出標記
+- `parse_article` 只認原 PO 在推文開頭的售出宣告，標頭缺作者時用「※ 編輯」的 ID。推文月日從發文日推算年份。時間讀不到時保留宣告，`sold_push_at` 留空。只售出一部分、後續推文表示重新販售，或最後編輯晚於推文超過 10 分鐘，均不採用該宣告。
+- `detect_status` 先沿用標題與逐行判斷，排除「而售出」「未售出」「沒售出」等理由與否定句。未命中才辨認型號、規格、售價等欄位及手機名稱行尾或括號內的售出標記，不限 20 字。新規則也認 SOLD。分項列價或重複欄位須全部標售出，出售原因、售後條件不算。
+- 推文只記到分鐘，與上次檢查同一分鐘視為晚於上次檢查。推文時間晚於上次檢查且兩次檢查相隔不超過 3 天，記「觀測」，其餘有時間的推文記「推估」。標題和本文 hash 都沒變才認出的售出標記，只用最後編輯時間推估。標題或本文有變沿用原判斷。兩種訊號並存取最早可信時間，無法推估時留空。天數通常留一位小數，若會跨日則增加精度，讓 `build_site.sold_time` 還原正確日期。
+- 補認舊標記、售出時間不晚於上次檢查或逾期後補認時，`events.csv` 追加「補認售出」，detail 沿用「原狀態 → 已售出」。首頁和快報不當成新售出。手動執行可選 `--recheck-expired`（Actions 的 `recheck_expired`，預設關閉），只加查逾期未售文章，未售或 404 不改列也不記事件。
 
 ### 2026-10-18 逾期未售、售出誤判與沿用舊文（專案審視，POYU 選「再加 90 天規則」）
 - 新狀態「逾期未售」（`STATUS_EXPIRED`）：發文滿 `STALE_DAYS`（90）天仍在售／交易中的列由 `expire_stale` 改成逾期未售並記「狀態變更」事件，之後不再回訪。計入 `market_summary.csv` 的刊登數、價格與售出率分母；網站算刊登與價格，不算在架、不算售出，在架期間到發文日＋90 天（`build_site.gone_day`）。

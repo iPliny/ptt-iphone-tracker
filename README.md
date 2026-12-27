@@ -11,7 +11,7 @@ Copyright © 2026 iPliny。本專案未提供對外的開源或開放資料授�
 ## 怎麼運作
 1. **掃描**：往回翻看板，收集 `--days` 天內標題含 `[販售]` 與 iPhone 的文章。
 2. **萃取**：新文章（或本文被編輯的文章）依 MacShop 發文範本（`[型號]`、`[規格]`、`[保固]`、`[售價]`…）用規則抓出型號、容量、價格、電池、保固、是否全新未拆。一篇賣多支、只賣配件的文章會被略過。賣家沒照範本寫、規則抓不到的文章，若有設定 `ANTHROPIC_API_KEY`，改請 Claude（Haiku）萃取，`listings.csv` 的 `extractor` 欄會記為 `claude`。
-3. **回訪**：45 天內仍在售的文章每次逐篇重新打開，45～90 天的約每天一次；標題或本文出現「已售出」就記為已售出並算出售出天數；文章被刪記為已刪除；滿 90 天還沒賣掉記為逾期未售（仍算刊登與價格，不算在架）。
+3. **回訪**：45 天內仍在售的文章每次逐篇重新打開，45～90 天的約每天一次；比對標題、本文欄位和原 PO 的推文，判斷是否整篇售出；文章被刪記為已刪除；滿 90 天還沒賣掉記為逾期未售（仍算刊登與價格，不算在架）。
 4. **彙整**：輸出各型號 × 容量的行情。
 
 ptt.cc 前面有 Cloudflare，雲端主機用一般 `requests` 會拿到 403，所以抓取改用 `curl_cffi` 模擬瀏覽器。
@@ -24,8 +24,10 @@ data/extract_retry.csv   萃取暫時失敗的網址與重試紀錄，首次失�
 data/market_summary.csv  各型號 × 容量：刊登數、售出率、刊登價／已售標價中位數、售出天數中位數
 data/macshop_raw_data_v1.csv  v1 原始資料（已匯入 listings.csv）
 ```
-`status`：在售／交易中／已售出／已刪除／略過（非單一 iPhone 或抓不到單機價格）。
-`days_to_sell_basis`：售出天數怎麼來的。「觀測」是兩次檢查之間看到它賣掉；「推估」是第一次看到就已售出，用文章最後一次編輯時間（賣家通常賣掉時改標題）減發文時間；沒有編輯紀錄則為「無法推估」。
+`status`：在售／交易中／已售出／已刪除／逾期未售／略過（非單一 iPhone 或抓不到單機價格）。
+`days_to_sell_basis` 記錄售出天數的依據。兩次檢查相隔不超過 3 天，期間看到賣家宣告售出，記為「觀測」。第一次看到就已售出、檢查間隔太長或事後才認出舊標記，依原 PO 推文或本文最後編輯時間「推估」。兩者都能判斷時取較早的時間。沒有可靠時間就記「無法推估」，天數留空。
+
+原 PO 在推文開頭宣告售出才採計。推文時間只記到分鐘，與上次檢查同一分鐘的推文視為新宣告。只賣掉其中一支、後來又說重新販售，或本文最後編輯比推文晚超過 10 分鐘，都不採用該推文。補認舊文時，`events.csv` 記「補認售出」，不列入最新售出快報。
 
 ## 排程與手動執行
 - Claude 萃取：在 GitHub repo 的 Settings → Secrets and variables → Actions 新增 `ANTHROPIC_API_KEY`。沒設定時排程照舊只用規則。
@@ -40,6 +42,7 @@ python tracker.py --extractor rules    # 只用規則，不呼叫 Claude
 python tracker.py --extractor ollama   # 改用本機 Ollama qwen2.5:32b 萃取（需另外 pip install ollama）
 python tracker.py --track-only         # 只回訪既有文章
 python tracker.py --report-only        # 只重算行情
+python tracker.py --recheck-expired    # 本次加查逾期未售文章，未確認售出或遇到 404 時維持原狀。Actions 勾選 recheck_expired
 python tracker.py --reparse            # 萃取規則改過後：追蹤期內所有文章（含已售出）重新萃取欄位；Actions 手動執行時勾選 reparse
 python -m unittest                     # 離線測試
 ```
@@ -49,7 +52,7 @@ python -m unittest                     # 離線測試
 
 - PTT 沒有真實成交價，「成交價」是售出時最後的標價。
 - 賣家直接刪文記為「已刪除」，不算進售出數。
-- 售出天數的精準度約等於排程間隔（6 小時）；兩次檢查間隔超過 3 天就不計天數。
+- 售出時間依賣家的宣告判斷。只改標題時 PTT 不留編輯時間，通常只能知道在哪次回訪發現。
 - 規則萃取依發文範本，賣家亂寫格式時可能抓不到而被略過（沒有設定 Claude 金鑰時）；遇到時把文章網址丟進 issue，補一條測試再修規則。
 
 `legacy/master_pipeline_v1.py` 是原本的 v1 程式，留作參考。
