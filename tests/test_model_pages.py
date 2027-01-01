@@ -48,6 +48,24 @@ class ModelHtmlTest(unittest.TestCase):
         self.data["model_totals"][0]["listed"] = M.MODEL_INDEX_MIN_LISTED
         self.assertNotIn("noindex", self.render())
 
+    def test_answer_states_latest_used_prices(self):
+        self.assertNotIn("model-answer", self.render())  # 沒有行情資料就不放
+        self.data["days"] = [dict(date="2026-10-13")]  # 最後一次事件較早，日期仍以行情序列為準
+        flat = [41000] * 30
+        self.data["trends"] = dict(start="2026-09-16", series=[
+            dict(model=self.model, storage="512GB", brand_new=False, values=[None] * 30 + [48500]),
+            dict(model=self.model, storage="256GB", brand_new=False, values=[42000] + flat),
+            dict(model=self.model, storage="256GB", brand_new=True, values=[45000] + flat),
+            dict(model=self.model, storage="1TB", brand_new=False, values=[60000] * 30 + [None])])
+        text = M.answer_text(self.data, self.model, self.stats)
+        self.assertEqual(text, "2026 年 10 月 16 日，iPhone 18 Pro 在 PTT MacShop 的二手行情是 256GB $41,000、512GB $48,500。"
+                               "刊登最多的 256GB 近 30 天跌 2.4%。已售出 3 支，售出天數中位數 1.5 天。")
+        html = self.render()
+        self.assertIn(f'<p class="model-answer">{text}</p>', html)
+        self.assertIn(f'<meta name="description" content="{text}">', html)
+        self.stats["sold"] = 2
+        self.assertNotIn("已售出", M.answer_text(self.data, self.model, self.stats))
+
     def test_duo_only_builds_with_public_data(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)

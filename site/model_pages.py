@@ -2,6 +2,7 @@
 import math
 import re
 import shutil
+from datetime import date, timedelta
 from html import escape
 from urllib.parse import urlsplit
 
@@ -171,6 +172,33 @@ def trend_summary(data, model):
     return "".join(out)
 
 
+def answer_text(data, model, stats):
+    """頁首的一段當日行情：各容量二手價、近 30 天漲跌、已售數字，全部由當天資料組成。
+
+    只用最後一天有行情的二手容量；沒有就回傳空字串，不放這一段。
+    """
+    trends = data.get("trends") or {}
+    rows = sorted((x for x in trends.get("series", [])
+                   if x["model"] == model and not x["brand_new"] and x["storage"]
+                   and x["values"] and x["values"][-1] is not None), key=lambda x: storage_key(x["storage"]))
+    if not rows:
+        return ""
+    # 日期跟著行情序列走；data["days"] 只到最後一次有事件的那天，可能比較早。
+    day = date.fromisoformat(trends["start"]) + timedelta(days=len(rows[0]["values"]) - 1)
+    text = (f"{day.year} 年 {day.month} 月 {day.day} 日，{model} 在 PTT MacShop 的二手行情是 "
+            + "、".join(f'{x["storage"]} {money(x["values"][-1])}' for x in rows) + "。")
+    listed = {r["storage"]: r.get("listed", 0) for r in data["models"] if r["model"] == model}
+    main = max(rows, key=lambda x: listed.get(x["storage"], 0))
+    pct = trend_pct(main["values"], 30)
+    if pct is not None:
+        text += ((f'刊登最多的 {main["storage"]} ' if len(rows) > 1 else "") + "近 30 天" +
+                 ("持平" if pct == 0 else f'{"漲" if pct > 0 else "跌"} {abs(pct):.1f}%') + "。")
+    if stats.get("sold", 0) >= 3 and stats.get("days_samples", 0) >= 3 and stats.get("median_days") is not None:
+        # 已售最後標價混了各容量與全新機，和上面的二手價並列會誤導，所以這裡只寫支數與天數。
+        text += f'已售出 {stats["sold"]} 支，售出天數中位數 {stats["median_days"]:g} 天。'
+    return text
+
+
 def price_commentary_card(commentary, model):
     """只在該機型有短評時產生卡片，稿件一律當純文字。"""
     if commentary is None:
@@ -207,6 +235,9 @@ def render_model_html(template, data, model, canonical_url, asset_prefix=""):
         title = "iPhone Duo 二手行情與全新未拆價格｜PTT MacShop交易觀測"
         description = ("整理 PTT MacShop 的 iPhone Duo 刊登資料，查看各容量統計、全新未拆與二手價格走勢，"
                        "以及售出時最後標價。")
+    answer = answer_text(data, model, stats)
+    if answer and model != "iPhone Duo":
+        description = answer
     html = re.sub(r"<title>.*?</title>", lambda _: f"<title>{escape(title)}</title>", strip_social_meta(template), count=1)
     html = re.sub(r'<meta name="description" content="[^"]*">',
                   lambda _: f'<meta name="description" content="{escape(description, quote=True)}">', html, count=1)
@@ -222,6 +253,9 @@ def render_model_html(template, data, model, canonical_url, asset_prefix=""):
         html = html.replace('<p class="sub"><span id="updated">',
                             '<p class="sub">查看 iPhone Duo 全新未拆與二手刊登行情、各容量統計及價格走勢。</p>\n'
                             '      <p class="sub"><span id="updated">', 1)
+    if answer:
+        html = html.replace('<p class="sub"><span id="updated">',
+                            f'<p class="model-answer">{escape(answer)}</p>\n      <p class="sub"><span id="updated">', 1)
     updated = f'最後回訪 {data.get("last_checked") or "—"} · 這個機型共追蹤 {len(listings)} 篇'
     html = html.replace('<span id="updated">載入中…</span>', f'<span id="updated">{escape(updated)}</span>')
     html = html.replace('<main class="wrap" id="model-main" hidden>', '<main class="wrap" id="model-main">')

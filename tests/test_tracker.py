@@ -1172,3 +1172,173 @@ class BuildSummaryNoneFieldsTest(unittest.TestCase):
             with open(path, encoding="utf-8-sig") as f:
                 rows = list(csv.DictReader(f))
         self.assertEqual([(r["model"], r["storage"]) for r in rows], [("iPhone 17 Pro", ""), ("iPhone 17 Pro", "256GB")])
+
+
+class SaleSignalTest(unittest.TestCase):
+    posted = "2024-12-31 23:50:00"
+    header = ('<div class="article-metaline"><span class="article-meta-tag">作者</span>'
+              '<span class="article-meta-value">seller (暱稱)</span></div>')
+
+    def article(self, message, *, who="seller", later="", edit="", header=True, stamp="01/01 00:05"):
+        pushes = push_html(who, message).replace("09/28 12:34", stamp) + later
+        html = '<div id="main-content">' + (self.header if header else "") + pushes + edit + '</div>'
+        return T.parse_article(html, self.posted)
+
+    def test_author_and_year(self):
+        for msg in ("已售出", "售出", "已售", "已經售出了", "已賣出", "賣掉了", "SOLD，謝謝",
+                    "已售出(謝謝)", "已賣掉", "已出售", "已售出，感謝黑貓"):
+            art = self.article(msg, stamp="192.0.2.1 01/01 00:05")
+            self.assertEqual(art["sold_push_at"], T.datetime(2025, 1, 1, 0, 5), msg)
+            self.assertEqual(T.detect_status("", "", art["sold_push"]), T.STATUS_SOLD)
+        self.assertFalse(self.article("已售出", who="reader")["sold_push"])
+        self.assertFalse(self.article("已售出", header=False)["sold_push"])
+        art = self.article("已售出", stamp="無時間")
+        self.assertTrue(art["sold_push"])
+        self.assertIsNone(art["sold_push_at"])
+
+    def test_reopen_and_edit_cutoff(self):
+        for msg in ("售出後不退", "售出會刪文", "還沒售出", "未售出", "請問已售出？",
+                    "藍色已售出", "黑色已售出", "已售出黑色", "已售出一支", "售出，只有銀色"):
+            self.assertFalse(self.article(msg)["sold_push"], msg)
+        for msg in ("買家棄單", "取消", "重新販售", "還在", "仍在售"):
+            self.assertFalse(self.article("已售", later=push_html("seller", msg))["sold_push"])
+        self.assertTrue(self.article("已售", later=push_html("reader", "取消"))["sold_push"])
+        edit = "\n※ 編輯: seller (ip), 01/01/2025 00:15:"
+        self.assertTrue(self.article("已售", header=False, edit=edit+"00")["sold_push"])
+        self.assertFalse(self.article("已售", edit=edit+"01")["sold_push"])
+
+    def test_field_marks(self):
+        for field in ("[型號] ", "[規格] ", "[售價] ", "[型號]\n", "二手 "):
+            for mark in ("（已售出，交易進行中）", "(售出，恕不一一回信，謝謝大家）",
+                         "已售出（11/29當日面交$45000）", "（已售", "[[[已售]]]", "售出"):
+                body = field + "iPhone 16 Pro Max 256GB 白色 " + mark
+                self.assertEqual(T.detect_status("", body), T.STATUS_SOLD, body)
+        for msg in ("故售出", "因此售出", "而售出", "所以售出", "售出會刪文", "售出後", "售出不退",
+                    "暫售", "已預訂", "如未售出", "沒售出"):
+            self.assertNotEqual(T.detect_status("", "[售價] 15000 " + msg), T.STATUS_SOLD, msg)
+            if msg not in ("售出會刪文", "售出後", "售出不退"):
+                self.assertNotEqual(T.detect_status(msg, ""), T.STATUS_SOLD, msg)
+
+    def test_legacy_sales_take_priority(self):
+        for title in ("[販售] 台北 iPhone 16 已售出 不再回信", "已售出 恕不回信", "已售出 一律不回",
+                      "售出會刪文", "售出後", "售出不退"):
+            self.assertEqual(T.detect_status(title, ""), T.STATUS_SOLD, title)
+        for body in ("[售價] 1.NT 37,500\n      單手機已售出", "[售價] 27,500 (銀白)\n29,000(藍)(已售)",
+                     "[售價] 15000 (已售出 恕不一一回信)", "[售價] 25000 (已售出)\n原價 36900 不議價",
+                     "[售價] 25000 (SOLD，交易進行中)", "[售價] iPhone 16 Pro 25000 (已售出)\n原價 36900 不議價"):
+            self.assertEqual(T.detect_status("", body), T.STATUS_SOLD, body)
+
+    def test_partial_models(self):
+        short = "[型號] iPhone 16 Pro\n[規格] 256G (已售)\n[型號] iPhone 16\n[售價] 20000"
+        self.assertEqual(T.detect_status("", short), T.STATUS_SOLD)  # 舊版短行優先
+        self.assertFalse(T.field_sold(short))
+        for body in ("[規格] 128G / 256G (已售出)", "[型號] iPhone 16 Pro 白色 / 原色(已售)",
+                     short.replace("256G", "256G 原色鈦金屬 台灣公司貨")):
+            self.assertEqual(T.detect_status("", body), T.STATUS_ACTIVE, body)
+
+    def test_partial_prices(self):
+        for sep in (" / ", "\n", "\n[售價] "):
+            for a, b in (("", "(已售)"), ("(已售)", ""), ("(已售)", "(已售)")):
+                body = "[售價] 27,500 (銀白) iPhone 16 Pro" + a + sep + "29,000(藍) iPhone 16 Pro" + b
+                self.assertEqual(T.detect_status("", body) == T.STATUS_SOLD, bool(a and b), body)
+
+    def process(self, body, *, push="", edit="", status="在售", code=200, changed=False, title="", recent=False, new_push=False):
+        url = "https://www.ptt.cc/bbs/MacShop/M.1735660200.A.000.html"
+        row = dict(source_url=url, status=status, post_time=self.posted, last_checked="2025-01-03 12:00:00",
+                   title="", body_hash=T.body_hash("舊文" if changed else body), model="iPhone 16", price="15000")
+        if recent:
+            row["last_checked"] = str((T.datetime.now() - T.timedelta(hours=1)).replace(microsecond=0))
+        original = row.copy()
+        html = '<div id="main-content">' + self.header + body + '\n※ 發信站' + edit + push + '</div>'
+        with patch.object(T, "fetch", return_value=(code, html)), patch.object(T, "log_event") as log:
+            T.process_article(url, {url: row}, False, {"sold": 0}, list_title=title)
+        if row["status"] == T.STATUS_SOLD:
+            event = "狀態變更" if recent and (changed or title or new_push) else "補認售出"
+            log.assert_called_once_with(url, event, status + " → 已售出")
+        else:
+            log.assert_not_called()
+            self.assertEqual(row, original)
+        return row
+
+    def test_process_new_push_and_dual_signals(self):
+        class Clock(T.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2025, 1, 1, 1, 5, 35, tzinfo=tz)
+
+        with patch.object(T, "datetime", Clock):
+            for stamp in ("01/01 00:05", "01/01 00:06"):
+                push = push_html("seller", "已售出").replace("09/28 12:34", stamp)
+                row = self.process("手機", recent=True, push=push, new_push=True)
+                self.assertEqual(row["days_to_sell_basis"], T.BASIS_OBSERVED)
+            body = "[型號] iPhone 16 Pro Max 256GB (已售)"
+            for stamp, basis, day in (("12/31/2024 23:55:00", T.BASIS_ESTIMATED, 31),
+                                      ("01/01/2025 00:10:00", T.BASIS_OBSERVED, 1)):
+                row = self.process(body, recent=True, push=push, edit="\n※ 編輯: seller (ip), " + stamp)
+                self.assertEqual(row["days_to_sell_basis"], basis)
+                self.assertEqual((T._parse_time(self.posted) + T.timedelta(days=row["days_to_sell"])).day, day)
+
+    def test_old_signals_and_site_date(self):
+        with patch.object(sys, "path", [os.path.join(os.path.dirname(__file__), "..", "site")] + sys.path):
+            import build_site
+            import flash
+        body = "[售價] 15000 (已售)"
+        edit = "\n※ 編輯: seller (ip), 01/01/2025 00:04:00"
+        push = push_html("seller", "已售").replace("09/28 12:34", "01/01 00:05")
+        for row in (self.process(body, edit=edit), self.process("手機", push=push)):
+            self.assertEqual(row["days_to_sell_basis"], T.BASIS_ESTIMATED)
+            self.assertEqual(build_site.sold_time(row)[:10], "2025-01-01")
+            event = dict(event="補認售出", time=row["sold_detected_at"], source_url=row["source_url"],
+                         detail="在售 → 已售出")
+            self.assertNotIn(event["event"], build_site.PUBLIC_EVENT_TYPES)
+            self.assertEqual(flash.public_flash([event], [row])["items"], [])
+        for row in (self.process(body), self.process("手機", push=push.replace("01/01 00:05", ""))):
+            self.assertEqual((row["days_to_sell"], row["days_to_sell_basis"]), ("", T.BASIS_UNKNOWN))
+            self.assertEqual(build_site.sold_time(row), row["sold_detected_at"])
+
+    def test_push_basis_and_earliest_signal(self):
+        now = T.datetime.now().replace(second=0, microsecond=0)
+        push = now - T.timedelta(hours=2)
+        prev = now - T.timedelta(hours=4)
+        row = dict(post_time=str(now - T.timedelta(days=6)))
+        for edit in (push - T.timedelta(hours=1), push + T.timedelta(minutes=5)):
+            at = T.set_days_to_sell(row, str(prev), edit, sold_push_at=push)
+            self.assertEqual(at, min(push, edit))
+            self.assertEqual(row["days_to_sell_basis"], T.BASIS_OBSERVED)
+        for last in (now, now - T.timedelta(days=3, minutes=1)):
+            self.assertEqual(T.set_days_to_sell(row, str(last), sold_push_at=push, push_only=True), push)
+            self.assertEqual(row["days_to_sell_basis"], T.BASIS_ESTIMATED)
+
+    def test_recent_check_with_and_without_edits(self):
+        body = "[型號] iPhone 16 Pro Max 256GB (已售)"
+        self.assertEqual(self.process(body, recent=True)["days_to_sell_basis"], T.BASIS_UNKNOWN)
+        for row in (self.process(body, changed=True, recent=True),
+                    self.process("手機", title="iPhone 已售出", recent=True)):
+            self.assertEqual(row["days_to_sell_basis"], T.BASIS_OBSERVED)
+
+    def test_recheck_expired(self):
+        rows = {"e": {"status": T.STATUS_EXPIRED}, "s": {"status": T.STATUS_SOLD}}
+        self.assertEqual(T.revisit_urls(rows, 45), [])
+        self.assertEqual(T.revisit_urls(rows, 45, recheck_expired=True), ["e"])
+        for code in (200, 404):
+            self.process("仍在售", status=T.STATUS_EXPIRED, code=code)
+        row = self.process("[售價] 15000（已售）", status=T.STATUS_EXPIRED)
+        self.assertEqual(row["status"], T.STATUS_SOLD)
+
+    def test_field_marks_ignore_accessories_and_sale_terms(self):
+        for body in ["[型號] iPhone 16 Pro\n[售價] 30000\n[盒裝配件] 原 iPhone 16 保護殼已售出",
+                     "[售價] 15000 售出，恕不退換", "[售價] 15000 售出（不退換）",
+                     "[售價]\n白色 27,500 台北面交自取為主 (已售出)\n黑色 29,000"]:
+            self.assertEqual(T.detect_status("[販售] iPhone", body), T.STATUS_ACTIVE, body)
+
+    def test_short_model_price_lines_are_separate_phones(self):
+        # 逐行列價且省略「iPhone」：只有一支標已售，不算整篇售出
+        for sold, unsold in (("16 Pro Max: 30000NTD（已售出）", "15 Pro Max: 20000NTD（台灣公司貨）"),
+                             ("17 Pro 256G 銀 28,000 (已售出，謝謝大家)", "13 mini 128G 8,000"),
+                             ("Duo 512G 黑色 台灣公司貨 70000 (已售出)", "SE3 5000")):
+            for lines in ([sold, unsold], [unsold, sold]):
+                body = "[售價]\n" + "\n".join(lines)
+                self.assertFalse(T.field_sold(body), body)
+            self.assertTrue(T.field_sold("[售價]\n" + sold + "\n" + unsold + " (已售出)"), unsold)
+        for note in ("12/20 前可面交", "15 分鐘內回覆", "11 月購入 原價 36900", "7-11 店到店 60"):
+            self.assertTrue(T.field_sold("[售價] 25000 台北捷運站面交自取 (已售出)\n" + note), note)

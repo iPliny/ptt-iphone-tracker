@@ -76,7 +76,7 @@ LISTING_FIELDS = [
     "source_url", "post_time", "title", "status", "sold_detected_at", "days_to_sell",
     "model", "storage", "全新未拆封機", "battery_health", "price", "first_price",
     "warranty", "notes", "model_raw", "first_seen", "last_checked", "body_hash",
-    "days_to_sell_basis",  # 觀測＝兩次檢查之間偵測到售出；推估＝用最後編輯時間推算；無法推估
+    "days_to_sell_basis",  # 觀測＝兩次檢查之間偵測到售出；推估＝依推文或最後編輯時間推算；無法推估
     "private_msg_count",
     "last_edit_at", "price_checked_at",  # ISO 8601，台灣時間；不回填舊事件
     "color",  # 空白＝無法確定機身顏色
@@ -293,7 +293,7 @@ _SOLD_LINE_RE = re.compile(r"^[\s\[\(【（]*" + _SOLD_KW_RE + r"(?![後前時�
 # 結尾的冒號表示這行只是其中一支的標籤（「藍(已售)：」，下一行才是那支的說明），整篇不算售出
 _SOLD_TAIL_RE = re.compile(_SOLD_KW_RE + r"(?:(?![:：])[\s\W])*(謝謝.*|感謝.*)?$", re.I)
 # 說明為什麼要賣（「換新機故售出」「因換手機，故售出」「便宜售出」），判斷前先剔除
-_SELL_REASON_RE = re.compile(r"(?:故|因此|所以|才|想|欲|將|打算|準備|預計|割愛|忍痛|便宜|低價|優惠|換機|換新機|閒置|升級|用不到)"
+_SELL_REASON_RE = re.compile(r"(?:故|因此|而|未|沒|所以|才|想|欲|將|打算|準備|預計|割愛|忍痛|便宜|低價|優惠|換機|換新機|閒置|升級|用不到)"
                              r"\s*(?:售出|賣出)")
 
 
@@ -314,8 +314,26 @@ def count_private_msgs(pushes, author):
     return len(buyers)
 
 
-def parse_article(html):
-    """回傳標題、本文、最後編輯時間與私訊人數；本文不含推文，供 hash 與 LLM 使用。"""
+def push_time(stamp, posted):
+    """推文只記到分鐘，月日早於發文月日時視為跨年。"""
+    match = re.search(r"(\d{2})/(\d{2}) (\d{2}):(\d{2})$", stamp)
+    if not posted or not match:
+        return None
+    month, day, hour, minute = map(int, match.groups())
+    year = posted.year + ((month, day) < (posted.month, posted.day))
+    try:
+        return datetime(year, month, day, hour, minute)
+    except ValueError:
+        return None
+
+
+_PUSH_SOLD = re.compile(r"^[（(【\[]*(?:已經售出|已售出?|售出|已賣出|已?賣掉|已出售|sold)(?:了)?"
+                        r"(?=$|[\s，,。！!、~～(（）)】\]]|謝|感恩|感謝)", re.I)
+_REOPEN = re.compile(r"棄單|取消|重新販售|重新出售|重售|還在|仍在售|繼續販售|尚未售出")
+
+
+def parse_article(html, post_time=None):
+    """本文不含推文。另回傳原 PO 售出宣告與時間，時間不明仍保留宣告。"""
     soup = BeautifulSoup(html, "html.parser")
     main = soup.find(id="main-content")
     if main is None:
@@ -335,8 +353,9 @@ def parse_article(html):
         userid = push.find("span", class_="push-userid")
         content = push.find("span", class_="push-content")
         if userid and content:
-            pushes.append((userid.text.strip(), re.sub(r"^:\s*", "", content.text.strip())))
-    pm_count = count_private_msgs(pushes, author)
+            message = re.sub(r"^:\s*", "", content.text.strip())
+            stamp = push.find(class_="push-ipdatetime")
+            pushes.append((userid.text.strip(), message, stamp.text.strip() if stamp else ""))
     for cls in ("article-metaline", "article-metaline-right", "push"):
         for tag in main.find_all("div", class_=cls):
             tag.decompose()
@@ -348,7 +367,28 @@ def parse_article(html):
     body = re.split(r"\n--\n※ 發信站|※ 發信站", text)[0]
     # 發信站那行也被刪掉時，文末的「※ 編輯」等系統行會留在本文
     body = "\n".join(l for l in body.splitlines() if not re.match(r"\s*※ (編輯|文章網址|發信站)", l)).strip()
-    return {"title": title, "body": body, "last_edit": last_edit_time(text), "pm_count": pm_count}
+    last_edit = last_edit_time(text)
+    pm_count = count_private_msgs([(u, c) for u, c, _ in pushes], author)
+    if not author:
+        editor = re.search(r"※ 編輯:\s*(\S+)", text)
+        author = editor[1] if editor else ""
+    posted = post_time if isinstance(post_time, datetime) else _parse_time(post_time)
+    sold_push, sold_push_at = False, None
+    for userid, content, stamp in pushes:
+        if not author or userid != author:
+            continue
+        if _REOPEN.search(content):
+            sold_push, sold_push_at = False, None
+        elif (_PUSH_SOLD.match(content)
+              and not re.search(r"售出\s*(?:後|會|不退)|售出[，,、]\s*(?:恕?不退|會刪)|[一1][支台隻]|其中|部分|[黑白藍紅綠銀灰紫粉橘金原]色|[黑白藍紅綠銀灰紫粉橘金](?=$|[，,。])|另[一有]|還有", content)):
+            at = push_time(stamp, posted)
+            if at and last_edit and last_edit - at > timedelta(minutes=10):
+                continue
+            sold_push = True
+            sold_push_at = sold_push_at or at
+    return {"title": title, "body": body, "last_edit": last_edit,
+            "pm_count": pm_count,
+            "sold_push": sold_push, "sold_push_at": sold_push_at}
 
 
 _EDIT_RE = re.compile(r"※ 編輯: \S+ \([^)]*\), (\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2})")
@@ -369,8 +409,48 @@ def body_hash(body):
     return hashlib.md5(body.encode("utf-8")).hexdigest()
 
 
-def detect_status(title, body):
-    """只看標題與本文判斷：已售出 / 交易中 / 在售。"""
+_FIELD_SOLD = re.compile(
+    r"(?:已售出?|售出(?![\s（(，,、]*(?:恕不退|不退|概不))|\bsold)(?:[（(].*|[，,\s]+(?:交易進行中|恕不|不再|一律不|勿|謝謝|感謝).*|[\s!！。)）\]】]*)$", re.I)
+_SALE_FIELDS = {"型號", "物品型號", "品名", "規格", "容量", "售價", "交易價格", "價格", "顏色"}
+_ITEM_SEPARATOR = re.compile(
+    r"\s*[/／、]\s*(?=\$?\s*(?:\d[\d,]{3,}|\d+\s*[gt]|iphone|\d{2}\s*pro|[黑白藍紅綠金銀灰紫粉橘原]))", re.I)
+# 省略「iPhone」的列價行：「15 Pro Max: 20000NTD」「SE3 5000」「Air：25000」
+_SHORT_MODEL_LINE = (r"^(?!.*原價|\d+\s*(?:月|日|號|天|分))(?:i\s*)?(?:(?:1[1-9]|[6-9])(?!\d)\s*(?:pro\s*max|promax|pro|plus|mini|pm|e|s)?|se\s*\d?|xs\s*max|xs|xr|air|duo)"
+                     r"(?![a-z\d.%/])[^\n]{0,20}?(?:[:：$]|\s)\s*(?:NT\s*)?\$?\s*\d(?:\d{3,4}|\d?,\d{3})(?!\d)")
+_ITEM_LINE = re.compile(_SHORT_MODEL_LINE + r"|iphone|^(?:(?!原價)[黑白藍紅綠金銀灰紫粉橘原]\S*|\d+\s*[gt]b?)\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\s*(?:NT\s*)?\$?\s*\d[\d,]{3,}|^\d+[.、)]|^[黑白藍紅綠金銀灰紫粉橘原].*[:：]", re.I)
+
+
+def field_sold(clean):
+    """舊規則未命中時，檢查欄位內各品項是否都標示售出。"""
+    groups = {}
+    field = ""
+    for line in clean.splitlines():
+        line = _SELL_REASON_RE.sub("", line).strip()
+        if not line:
+            continue
+        match = _FIELD_RE.match(_field_line(line))
+        if match:
+            field = match[1].strip()
+            if field in _SALE_FIELDS:
+                groups.setdefault(field, []).append([])
+        value = match[2] if match else line
+        if not value or value.strip().lower() == "iphone":
+            continue
+        if field in _SALE_FIELDS or (not field and re.search(r"iphone", value, re.I)):
+            marks = groups.setdefault(field, [[]])[-1]
+            parts = _ITEM_SEPARATOR.split(value)
+            for part in parts:
+                marked = bool(_FIELD_SOLD.search(part) or _SOLD_TAIL_RE.search(part))
+                if marked or match or len(parts) > 1 or _ITEM_LINE.search(part):
+                    marks.append(marked)
+    # 重複欄位代表多支，只接受同一欄每次出現都完整標售的證據。
+    repeated = [rows for rows in groups.values() if len(rows) > 1]
+    return any(all(marks and all(marks) for marks in rows)
+               for rows in repeated or groups.values())
+
+
+def detect_status(title, body, sold_push=False):
+    """先保留既有標題與逐行判斷：已售出 / 交易中 / 在售。"""
     t = _SELL_REASON_RE.sub("", (title or "").lower())
     if any(kw in t for kw in SOLD_TITLE_KW):
         return STATUS_SOLD
@@ -384,6 +464,8 @@ def detect_status(title, body):
         # 賣家通常在本文開頭或單獨一行寫「已售出」；長句中提到「售出」多半是規則說明，不採計
         if _SOLD_LINE_RE.match(line) or (len(line) <= 20 and _SOLD_TAIL_RE.search(line)):
             return STATUS_SOLD
+    if sold_push or field_sold(clean):
+        return STATUS_SOLD
     if any(kw in t for kw in PENDING_KW):
         return STATUS_PENDING
     return STATUS_ACTIVE
@@ -761,7 +843,7 @@ def expire_stale(listings, now=None):
     return n
 
 
-def revisit_urls(listings, track_days, reparse=False, now=None):
+def revisit_urls(listings, track_days, reparse=False, now=None, recheck_expired=False):
     """要回訪的文章：track_days 內的在售文章每次都看；之後到 STALE_DAYS 為止約每天看一次。"""
     now = now or datetime.now()
     track_cutoff = (now - timedelta(days=track_days)).timestamp()
@@ -771,6 +853,9 @@ def revisit_urls(listings, track_days, reparse=False, now=None):
     out = []
     for url, row in listings.items():
         ts = url_timestamp(url) or 0
+        if recheck_expired and row.get("status") == STATUS_EXPIRED:
+            out.append(url)
+            continue
         if row.get("status") not in statuses:
             continue
         if ts >= track_cutoff or (row.get("status") in OPEN_STATUSES and ts >= stale_cutoff
@@ -1416,32 +1501,44 @@ def _parse_time(value):
         return None
 
 
-def set_days_to_sell(row, prev_checked="", last_edit=None):
-    """
-    售出天數：
-    - 觀測：上次檢查時還在賣（且間隔不超過 MAX_CHECK_GAP_DAYS），這次才看到售出。
-      若最後編輯時間落在兩次檢查之間，用編輯時間，否則用這次檢查時間。
-    - 推估：第一次看到就已售出，或間隔太久；用最後一次編輯文章的時間（賣家通常在賣掉時改標題）。
-    - 無法推估：文章沒有編輯紀錄。
-    """
+def set_days_to_sell(row, prev_checked="", last_edit=None, *, unchanged=False,
+                     sold_push_at=None, push_only=False):
+    """取最早可信的售出時間。補認舊標記時不可用本次檢查時間。"""
     now = datetime.now()
     posted, last = _parse_time(row.get("post_time")), _parse_time(prev_checked)
     row["days_to_sell"], row["days_to_sell_basis"] = "", BASIS_UNKNOWN
     if posted is None:
-        return
+        return None
+    recent = last is not None and timedelta(0) <= now - last <= timedelta(days=MAX_CHECK_GAP_DAYS)
     edit_ok = last_edit is not None and posted < last_edit <= now
-    if last is not None and (now - last).days <= MAX_CHECK_GAP_DAYS:
-        sold_at = last_edit if edit_ok and last_edit > last else now
-        basis = BASIS_OBSERVED
-    elif edit_ok:
-        sold_at, basis = last_edit, BASIS_ESTIMATED
+    sold_at = None
+    if not push_only:
+        if recent and not unchanged:
+            sold_at = last_edit if edit_ok and last_edit > last else now
+            basis = BASIS_OBSERVED
+        elif edit_ok:
+            sold_at, basis = last_edit, BASIS_ESTIMATED
+    if (sold_push_at and posted.replace(second=0, microsecond=0) <= sold_push_at <= now
+            and (sold_at is None or sold_push_at <= sold_at)):
+        sold_at = max(posted, sold_push_at)
+        basis = BASIS_OBSERVED if recent and sold_push_at >= last.replace(second=0, microsecond=0) else BASIS_ESTIMATED
+    if sold_at is None:
+        return None
+    days = (sold_at - posted).total_seconds() / 86400
+    # 網站用發文時間加天數還原售出日，跨午夜時保留額外精度。
+    for precision in range(1, 8):
+        rounded = round(days, precision)
+        if (posted + timedelta(days=rounded)).date() == sold_at.date():
+            break
     else:
-        return
-    row["days_to_sell"] = round((sold_at - posted).total_seconds() / 86400, 1)
+        rounded = days
+    row["days_to_sell"] = rounded
     row["days_to_sell_basis"] = basis
+    return sold_at
 
 
-def mark_status(row, status, prev_checked="", last_edit=None):
+def mark_status(row, status, prev_checked="", last_edit=None, *, unchanged=False,
+                sold_push_at=None, push_only=False):
     """更新狀態；第一次偵測到已售出時記錄時間與銷售天數。"""
     old = row.get("status") or STATUS_ACTIVE
     if status == old:
@@ -1450,10 +1547,19 @@ def mark_status(row, status, prev_checked="", last_edit=None):
     if old == STATUS_SOLD:
         # 先前誤判售出（例：「故售出」），重新判斷後改回：清掉售出紀錄，之後真的賣掉再重算
         row["sold_detected_at"] = row["days_to_sell"] = row["days_to_sell_basis"] = ""
+    event = "狀態變更"
     if status == STATUS_SOLD and not row.get("sold_detected_at"):
         row["sold_detected_at"] = now_str()
-        set_days_to_sell(row, prev_checked, last_edit)
-    log_event(row["source_url"], "狀態變更", f"{old} → {status}")
+        sold_at = set_days_to_sell(row, prev_checked, last_edit, unchanged=unchanged,
+                                   sold_push_at=sold_push_at, push_only=push_only)
+        last = _parse_time(prev_checked)
+        # 推文時間只有分鐘，與上次檢查同分鐘視為新宣告。
+        same_minute = (last and sold_push_at and sold_at
+                       and last.replace(second=0, microsecond=0) == sold_push_at <= sold_at)
+        if unchanged or old == STATUS_EXPIRED or (last and not same_minute and
+                                                  (sold_at <= last if sold_at else push_only)):
+            event = "補認售出"
+    log_event(row["source_url"], event, f"{old} → {status}")
 
 
 def needs_days_backfill(row):
@@ -1523,7 +1629,7 @@ def process_article(url, listings, use_llm, stats, multi=None, list_title="", re
         stats["errors"] += 1
         print("    [ERROR] 無法取得文章，下次再試。")
         return
-    art = parse_article(html)
+    art = parse_article(html, (row or {}).get("post_time") or post_time_from_url(url))
     if art is None:
         stats["errors"] += 1
         return
@@ -1532,8 +1638,19 @@ def process_article(url, listings, use_llm, stats, multi=None, list_title="", re
         art["title"] = list_title or (row or {}).get("title", "")
     checked_at = taipei_now()
     h = body_hash(art["body"])
-    status = detect_status(art["title"], art["body"])
+    text_status = detect_status(art["title"], art["body"])
+    status = STATUS_SOLD if art.get("sold_push") else text_status
     price_confirmed = bool(row and row.get("body_hash") == h)
+    unchanged = price_confirmed and row.get("title") == art["title"]
+    sale = dict(unchanged=unchanged and text_status == STATUS_SOLD,
+                sold_push_at=art.get("sold_push_at"), push_only=text_status != STATUS_SOLD)
+    if row and row.get("status") == STATUS_EXPIRED:
+        # 只補認售出，跳過價格、型號與其他狀態的更新。
+        if status == STATUS_SOLD:
+            mark_status(row, status, row.get("last_checked"), art["last_edit"], **sale)
+            row["last_checked"] = now_str()
+            stats["sold"] += 1
+        return
 
     first_seen = (retries or {}).get(url, {}).get("first_failed")
     skipped_row = None
@@ -1647,7 +1764,7 @@ def process_article(url, listings, use_llm, stats, multi=None, list_title="", re
                 fields["color"] = row.get("color", "")
             row.update(fields)
 
-    # 新文章沒有上次檢查時間：第一次看到就已售出時，無從得知何時賣掉，不計售出天數
+    # 更新前保留上次檢查時間，供售出判斷使用。
     prev_checked = row.get("last_checked", "")
     row["title"] = art["title"]
     # 解析失敗或僅查狀態時，不消耗尚未確認的本文改動與價格時間區間。
@@ -1663,8 +1780,8 @@ def process_article(url, listings, use_llm, stats, multi=None, list_title="", re
         if row.get("days_to_sell") not in ("", None) and not sold_on_first_sight(row):
             row["days_to_sell_basis"] = BASIS_OBSERVED
         else:
-            set_days_to_sell(row, "", art["last_edit"])
-    mark_status(row, status, prev_checked, art["last_edit"])
+            set_days_to_sell(row, "", art["last_edit"], **sale)
+    mark_status(row, status, prev_checked, art["last_edit"], **sale)
     if row["status"] in OPEN_STATUSES:
         row["private_msg_count"] = art["pm_count"]
     if status == STATUS_SOLD and before != STATUS_SOLD:
@@ -1912,6 +2029,7 @@ def main():
     ap.add_argument("--no-llm", "--track-only", dest="no_llm", action="store_true",
                     help="不解析新文章，只回訪既有文章更新狀態")
     ap.add_argument("--report-only", action="store_true", help="只重算行情彙整")
+    ap.add_argument("--recheck-expired", action="store_true", help="本次加查逾期未售文章，只補認售出")
     ap.add_argument("--reparse", action="store_true",
                     help="萃取規則改過後使用：追蹤期內所有文章（含已售出、略過）重新萃取欄位")
     ap.add_argument("--migrate", metavar="V1_CSV", help="匯入 v1 的 macshop_raw_data.csv")
@@ -1941,7 +2059,7 @@ def main():
         targets = [] if not use_llm else scan_board(args.days, args.max_pages, stats)
         print(f"[INFO] 看板上找到 {len(targets)} 篇 iPhone 販售文。")
 
-        revisit = revisit_urls(listings, args.track_days, args.reparse)
+        revisit = revisit_urls(listings, args.track_days, args.reparse, recheck_expired=args.recheck_expired)
         backfill = [u for u, r in listings.items() if needs_days_backfill(r)]
         titles = {t["link"]: t["title"] for t in targets}
         pending = list(retries) if use_llm else []

@@ -9,7 +9,7 @@
 - `tracker.py`：唯一的主程式，四個階段依序執行
   1. `scan_board`：往回翻看板頁，收集 `--days` 天內標題含 `[販售]` 與 iPhone 的文章
   2. `process_article`：新文章或本文被編輯時萃取欄位；預設 `rule_extract`（依發文範本的規則），`--extractor ollama` 才走本機 LLM
-  3. 同一個 `process_article` 也負責回訪：`detect_status` 只用關鍵字判斷 在售／交易中／已售出，404 記為已刪除
+  3. 同一個 `process_article` 也負責回訪：依標題、本文與原 PO 售出推文判斷 在售／交易中／已售出，404 記為已刪除
   4. `build_summary`：輸出 `data/market_summary.csv`
 - `data/listings.csv`：以 `source_url` 為主鍵，一篇一列；`events.csv` 只附加不改寫
 - `.github/workflows/track.yml`：每 6 小時在 GitHub Actions 執行，把 `data/` checkout 的變動 commit 回私人資料庫 main 後觸發 `pages.yml` 重新部署網站；`ci.yml` 跑測試
@@ -51,6 +51,12 @@
 - 文章本身在 `listings.csv` 仍是「略過」；拆出的 iPhone 寫在新檔 `data/multi_items.csv`（`extract_items`，欄位 `source_url,item_no,post_time,title,model,storage,全新未拆封機,battery_health,price,first_seen`，以 source_url＋item_no 為鍵，整檔覆寫）。只在第一次解析或 `--reparse` 時更新，之後改價不追蹤。
 - 支援編號清單（1. 2.／1、）、一行一支且售價逐行對應、售價用 / 分隔、每支各貼一段範本；售價只看該項第一行，非 iPhone 品項與找不到單獨售價的品項略過。
 - `market_summary.csv` 最後一欄新增 `多品項刊登數`；`刊登數`、價格欄含這些 iPhone，`售出率` 只用單支刊登計算（全部是多品項時為空白）。網站的型號統計（`models`、`model_totals`）多一個 `multi` 欄並納入價格；文章列表、每日統計、事件與週報不含它們。
+
+### 2026-12-27 原 PO 推文與本文售出標記
+- `parse_article` 只認原 PO 在推文開頭的售出宣告，標頭缺作者時用「※ 編輯」的 ID。推文月日從發文日推算年份。時間讀不到時保留宣告，`sold_push_at` 留空。只售出一部分、後續推文表示重新販售，或最後編輯晚於推文超過 10 分鐘，均不採用該宣告。
+- `detect_status` 先沿用標題與逐行判斷，排除「而售出」「未售出」「沒售出」等理由與否定句。未命中才辨認型號、規格、售價等欄位及手機名稱行尾或括號內的售出標記，不限 20 字。新規則也認 SOLD。分項列價或重複欄位須全部標售出，出售原因、售後條件不算。
+- 推文只記到分鐘，與上次檢查同一分鐘視為晚於上次檢查。推文時間晚於上次檢查且兩次檢查相隔不超過 3 天，記「觀測」，其餘有時間的推文記「推估」。標題和本文 hash 都沒變才認出的售出標記，只用最後編輯時間推估。標題或本文有變沿用原判斷。兩種訊號並存取最早可信時間，無法推估時留空。天數通常留一位小數，若會跨日則增加精度，讓 `build_site.sold_time` 還原正確日期。
+- 補認舊標記、售出時間不晚於上次檢查或逾期後補認時，`events.csv` 追加「補認售出」，detail 沿用「原狀態 → 已售出」。首頁和快報不當成新售出。手動執行可選 `--recheck-expired`（Actions 的 `recheck_expired`，預設關閉），只加查逾期未售文章，未售或 404 不改列也不記事件。
 
 ### 2026-10-18 逾期未售、售出誤判與沿用舊文（專案審視，POYU 選「再加 90 天規則」）
 - 新狀態「逾期未售」（`STATUS_EXPIRED`）：發文滿 `STALE_DAYS`（90）天仍在售／交易中的列由 `expire_stale` 改成逾期未售並記「狀態變更」事件，之後不再回訪。計入 `market_summary.csv` 的刊登數、價格與售出率分母；網站算刊登與價格，不算在架、不算售出，在架期間到發文日＋90 天（`build_site.gone_day`）。
@@ -111,6 +117,9 @@
 - 網站 `weekly/`（列表）與 `weekly/<發布日>/`（全文轉貼）。各篇 canonical 指向 Blogger 原文，sitemap 只列 `weekly/`。內文只留 p、h2、strong、a 等排版標籤，指向本站（含舊 github.io）的連結改成站內相對路徑。
 - `column/` 已於 2026-12-16 停用並轉址到本頁系列。
 - 2026-10-12 POYU 決定週報改在本站原創發布（SEO 為主），由 Claude 每週日排程撰寫，規格見 `docs/weekly-writing.md`。`python site/blog.py --publish 草稿.json` 檢查後寫入 `data/weekly/<出刊日>.json`；這些文章 canonical 指向本站並列入 sitemap。同一天兩邊都有時以 `data/weekly/` 為準。拆分後發稿 PR 開在私人資料庫，只帶 `weekly/` 的那一個檔，POYU 看過稿並同意後才合併。
+
+### 2026-12-27 價格分布圖的起始日
+- 價格分布圖從 `model.js` 的 `CHART_START`（2026-09-24）畫起，更早匯入的零星舊文不畫，統計仍納入（POYU 2026-12-27 指出單一舊點把圖拉長）。
 
 ## 開發規則
 - 修改後必須跑 `python -m unittest`，測試不需網路也不需 Ollama（`fetch`、`llm_extract` 皆被替換成假的）。
@@ -200,3 +209,10 @@
 - 私人資料檔 `data/multi_llm_cache.json` 的第一層鍵為文章 URL，第二層鍵為完整本文的 `body_hash`，值為已驗證的品項陣列（model、storage、price、battery_health、is_brand_new）。成功的空陣列也保存。既有文章重試遇到 HTTP 400／404 時，該版本另存 `{"http_status": 400}` 或 `{"http_status": 404}`，後續回訪同版本文直接用規則。局部損毀只重建該篇或該版本。
 - 模型預設 `gpt-6.2-sol`，可用 `OPENAI_MODEL` 覆寫。每輪最多 `OPENAI_MAX_CALLS` 次（預設 20，含失敗），請求間隔至少 7 秒，標題最多 200 字、去簽名本文最多 10,000 UTF-8 位元組、輸出最多 3,000 tokens。
 - 無金鑰及一般 HTTP 拒絕沿用規則；401／403／429 會停止該輪後續 API 請求。429、逾時、5xx、回應格式錯誤與呼叫次數用盡均留待既有重試佇列處理，沿用 14 天期限。既有刊登拆單待重試期間保留原價、狀態與本文 hash。錯誤欄只留 HTTP 狀態碼，無狀態碼時留空。
+
+### 2026-12-24 IndexNow 通知 Bing
+- POYU：Google 流量回來前，主要做 Bing 與 ChatGPT 的流量。`pages.yml` 每次部署前跑 `site/indexnow.py diff`，比對線上 `indexnow-state.json`（sitemap 各頁的內容雜湊），部署後用 `submit` 把有變的網址送到 IndexNow。檢查時間（`YYYY-MM-DD HH:MM`）不算內容變動；讀不到線上狀態時不送，通知失敗不影響部署。
+- 金鑰檔 `<KEY>.txt` 依規格必須公開，不是機密；換金鑰只改 `indexnow.py` 的 `KEY`。
+
+### 2026-12-24 機型頁開頭的當日行情
+- `model_pages.answer_text` 在標題下放一段當日行情（各容量二手價、刊登最多的容量近 30 天漲跌、已售數字），全部由當天資料組成，也當作 meta description（iPhone Duo 沿用原本的摘要）。只用最後一天有行情的二手容量，沒有就不放。標題與網址不變。
