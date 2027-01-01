@@ -34,8 +34,9 @@ TITLE_PREFIX = "iPhone二手週報"
 BLOG_DIR = os.path.join(S.DATA_DIR, "blog")
 WEEKLY_DIR = os.path.join(S.DATA_DIR, "weekly")  # 本站原創週報
 DESC_MAX = 150   # 搜尋說明字數上限
-FIXED_LABELS = ["iPhone", "二手市場", "週報"]  # 每篇固定的 3 個 labels，另加 2 個本期搜尋詞
-SECTION = "iPhone 二手週報"
+FIXED_LABELS = ["iPhone", "二手市場"]  # 每篇固定的 labels，再加「週報」或「月報」其中一個與 2 個本期搜尋詞
+KINDS = {"週報", "月報"}
+SECTION = "iPhone 二手週報與月報"  # 2026-12-21 POYU：週報暫停、改出月報，兩者都放在 weekly/
 BRAND = "PTT MacShop交易觀測"
 GA_ID = "G-G3GH12TQSZ"
 TAIPEI = ZoneInfo("Asia/Taipei")
@@ -248,8 +249,9 @@ def publish(draft, weekly_dir=WEEKLY_DIR, now=None):
     if len(draft["description"]) > DESC_MAX:
         raise ValueError(f"搜尋說明 {len(draft['description'])} 字，超過 {DESC_MAX}")
     labels = draft.get("labels") or []
-    if len(set(labels)) != 5 or len(labels) != 5 or not set(FIXED_LABELS) <= set(labels):
-        raise ValueError(f"labels 要恰好 5 個不重複，且包含 {FIXED_LABELS}")
+    if (len(set(labels)) != 5 or len(labels) != 5 or not set(FIXED_LABELS) <= set(labels)
+            or len(KINDS & set(labels)) != 1):
+        raise ValueError(f"labels 要恰好 5 個不重複，且包含 {FIXED_LABELS} 與「週報」「月報」其中一個")
     body = clean_html(draft["html"])
     if "{{ROOT}}" not in body:
         raise ValueError("內文至少要有一個連回本站的連結")
@@ -337,6 +339,7 @@ def insert_before_note(body, extra):
 
 def post_html(post, posts, root, issues=()):
     body = post["html"].replace("{{ROOT}}", root)
+    body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")  # 手機版表格不撐破版面
     from column import issue_for_weekly, weekly_section
     issue = issue_for_weekly(issues, post["id"])
     faq = []
@@ -384,7 +387,7 @@ def index_html(posts, root):
     items = "".join(
         f'<li><a href="{root}weekly/{p["id"]}/">{E(p["title"])}</a> <span class="hint">{short_date(p["published"])}</span>'
         f'<br><span class="hint">{E(p["description"])}</span></li>' for p in posts)
-    desc = "PTT MacShop iPhone 二手刊登價、改價與售出狀態的每週觀察專文，資料來自 PTT MacShop交易觀測。"
+    desc = "PTT MacShop iPhone 二手刊登價、改價與售出狀態的觀察專文，資料來自 PTT MacShop交易觀測。"
     return (head(SECTION, desc, f"{S.SITE_URL}weekly/", root, og_type="website") + f"""  <header class="top">
     <div class="wrap">
       <nav class="crumbs" aria-label="breadcrumb"><a href="{root}">{BRAND}</a> › <span>{SECTION}</span></nav>
@@ -393,7 +396,7 @@ def index_html(posts, root):
   <main class="wrap">
     <section class="card back-issues blog-index">
       <h1>{SECTION}</h1>
-      <p class="hint">每週一篇的 PTT MacShop iPhone 二手市場觀察：刊登價、改價、售出狀態與買賣取捨。</p>
+      <p class="hint">PTT MacShop iPhone 二手市場觀察：刊登價、改價、售出狀態與買賣取捨。</p>
       <ul>{items}</ul>
     </section>
   </main>

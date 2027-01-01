@@ -155,6 +155,18 @@ class BlogTest(unittest.TestCase):
         self.assertEqual(post["title"], "iPhone二手週報#4：改標題")
         self.assertNotIn("<script", post["html"])
 
+    def test_publish_accepts_monthly_label_but_not_both(self):
+        d = os.path.join(self.dir, "weekly")
+        with self.assertRaises(ValueError):
+            B.publish(self.draft(labels=["iPhone", "二手市場", "週報", "月報", "iPhone二手價格"]), d)
+        path = B.publish(self.draft(id="2027-01-01", labels=["iPhone", "二手市場", "月報", "iPhone 17 Pro", "iPhone二手價格"]), d)
+        self.assertIn("月報", json.loads(read(path))["labels"])
+
+    def test_post_tables_are_wrapped_for_small_screens(self):
+        path = B.publish(self.draft(html="<p>" + "內文" * 200 + '<a href="https://macshop.crawlsnek.com/">站</a></p><table><tbody><tr><td>1</td></tr></tbody></table>'), os.path.join(self.dir, "weekly"))
+        post = {**json.loads(read(path)), "origin": "site", "url": "https://macshop.crawlsnek.com/weekly/2026-10-18/"}
+        self.assertIn('<div class="scroll"><table><tbody><tr><td>1</td></tr></tbody></table></div>', B.post_html(post, [post], "../../"))
+
     def test_site_posts_canonical_to_site_and_listed_in_sitemap(self):
         write_csv(os.path.join(self.dir, "listings.csv"), LISTING_HEADER, [])
         write_csv(os.path.join(self.dir, "events.csv"), S_EVENT_HEADER, [])
